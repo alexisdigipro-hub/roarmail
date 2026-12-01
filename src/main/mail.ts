@@ -229,6 +229,9 @@ function friendly(e: any): string {
 }
 const transient = (code: string) => code === 'network' || code === 'host' || code === 'busy'
 
+export let mailProbe: (row: Record<string, unknown>) => void = () => {}
+export const setMailProbe = (f: (row: Record<string, unknown>) => void) => { mailProbe = f }
+
 export class MailService {
   private worker = new Map<string, ImapFlow>()
   private communityTimer: ReturnType<typeof setInterval> | null = null
@@ -2666,13 +2669,21 @@ export class MailService {
               return [...got]
             }
             const doIt = (uids: string) => (del ? c.messageDelete(uids, { uid: true }) : c.messageMove(uids, target!.path, { uid: true }))
-            await doIt(range)
-            let left = await here(range)
+            const t0 = Date.now()
+            const caps = [...((c as any).capabilities?.keys?.() || [])].filter((k: string) => /MOVE|UIDPLUS|IMAP4/.test(k)).join(' ')
+            const first = await doIt(range)
+            const left0 = await here(range)
+            let left = left0, second: unknown = null
+            const note = (err?: string) => mailProbe({ action: `desktop-${del ? 'delete' : kind}`, ms: Date.now() - t0, ok: !err, err: err || null, n: p.uids.length,
+              errs: { role: (this.db.prepare('select role from folders where id = ?').get(p.folderId) as Row)?.role || null, to: target?.role || (target ? 'folder' : null),
+                first: first === false ? 'false' : first ? 'ok' : String(first), leftAfter: left0.length, second: second === null ? null : second === false ? 'false' : 'ok', leftEnd: left.length,
+                mids: mids.length, caps, host: (c as any).host || null, last: String((c as any).lastResponse?.text || '').slice(0, 160) } })
             if (left.length) {
-              await doIt(left.join(','))
+              second = await doIt(left.join(','))
               left = ((await c.search({ uid: left.join(','), deleted: false }, { uid: true })) || []) as number[]
-              if (left.length) throw Object.assign(new Error(del ? 'The mail server did not delete this mail.' : 'The mail server did not move this mail.'), { code: del ? 'notDeleted' : 'notMoved' })
+              if (left.length) { note(del ? 'notDeleted' : 'notMoved'); throw Object.assign(new Error(del ? 'The mail server did not delete this mail.' : 'The mail server did not move this mail.'), { code: del ? 'notDeleted' : 'notMoved' }) }
             }
+            note()
           }
         } finally { lock.release() }
       })
@@ -2685,6 +2696,7 @@ export class MailService {
       if (target) this.syncLater(op.account_id, target.id)
     } catch (e) {
       const code = friendly(e)
+      if (!['seen', 'unseen', 'flag', 'unflag'].includes(kind)) mailProbe({ action: `desktop-${kind}-failed`, ok: false, err: String(code).slice(0, 300), n: p.uids.length, errs: { attempts: op.attempts } })
       if (transient(code)) {
         // offline: try again later, the change stays visible here meanwhile
         this.db.prepare(`update operations set status = 'queued', attempts = attempts + 1, run_at = ?, last_error = ? where id = ?`)
