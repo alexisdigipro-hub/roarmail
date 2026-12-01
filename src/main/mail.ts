@@ -217,14 +217,20 @@ function certificateHost(host: string, port: number): Promise<string | null> {
 
 const isAltnameError = (e: any) => e?.code === 'ERR_TLS_CERT_ALTNAME_INVALID' || /altname|does not match certificate/i.test(String(e?.message))
 
+// a mail whose Date header cannot be read takes the day it arrived: NaN would be stored as nothing, the row refused,
+// and that folder would never take new mail again (1 Dec 2026)
+const goodDate = (...tries: unknown[]) => { for (const x of tries) { const d = x ? new Date(x as any).getTime() : NaN; if (Number.isFinite(d)) return d } return Date.now() }
+const BUSY = /too many|maximum number of connections|connection limit|connections from|UNAVAILABLE|try again later|temporar|throttl|rate limit/i
 function friendly(e: any): string {
   const m = String(e?.responseText || e?.response || e?.message || e)
-  if (e?.authenticationFailed || /auth|login|credentials|password/i.test(m)) return 'auth'
+  // a server at its limit of connections also answers NO to the login, and "not authorized" / "unauthenticated mail"
+  // are not a wrong password (1 Dec 2026): busy is read first, and auth only from words that mean the password
+  if (BUSY.test(m)) return 'busy'
+  if (e?.authenticationFailed || /authentication failed|AUTHENTICATIONFAILED|invalid credentials|login failed|bad username|password|\b53[45]\b/i.test(m)) return 'auth'
   if (/ENOTFOUND|EAI_AGAIN/.test(m)) return 'host'
   if (/ETIMEDOUT|timeout|ECONNREFUSED|ECONNRESET|EPIPE|ENETUNREACH|EHOSTUNREACH|closed|Connection not available/i.test(m)) return 'network'
   if (/certificate|altname|self.signed/i.test(m)) return 'certificate'
   // a shared host's limit on connections at once (several accounts on one server, Alex 19 Nov 2026): wait and try again
-  if (/too many|maximum number of connections|connection limit|connections from|UNAVAILABLE|try again later|throttl|rate limit/i.test(m)) return 'busy'
   return m.slice(0, 300)
 }
 const transient = (code: string) => code === 'network' || code === 'host' || code === 'busy'
@@ -954,7 +960,9 @@ export class MailService {
 
   /** a second connection that sits in IDLE on the inbox, so new mail shows up at once */
   private async startIdle(id: string) {
-    this.idle.get(id)?.close()
+    // out of the map before it is closed: 'close' fires at once, and its handler must see this is not the live one,
+    // or it marks the account offline and starts it again, for ever (1 Dec 2026)
+    const old = this.idle.get(id); this.idle.delete(id); old?.close()
     const r = this.accountRow(id)
     const cred = await this.cred(r).catch(() => null)
     if (!cred) { this.scheduleRetry(id); return }
@@ -1170,17 +1178,32 @@ export class MailService {
   async emptyFolder(target: { folderId?: string; role?: 'trash' | 'spam' }) {
     const list = target.folderId ? [this.folderRow(target.folderId)]
       : this.db.prepare(`select f.* from folders f join accounts a on a.id = f.account_id where a.enabled = 1 and f.role = ?`).all(target.role || 'trash') as Row[]
+    // each account by itself: one that is offline or refuses does not stop the others, and a server that says no is
+    // not taken as done (1 Dec 2026: the library answers false, it does not throw)
+    const failed: string[] = []
     for (const f of list) {
       if (f.role !== 'trash' && f.role !== 'spam') continue
-      await this.run(f.account_id, async (c) => {
-        const lock = await c.getMailboxLock(f.path)
-        try { if ((c.mailbox as any).exists) await c.messageDelete('1:*') } finally { lock.release() }
-      })
-      this.dropFolderMessages(f.id)
-      this.recount(f.id)
+      try {
+        await this.run(f.account_id, async (c) => {
+          const lock = await c.getMailboxLock(f.path)
+          try {
+            if ((c.mailbox as any).exists) {
+              await c.messageDelete('1:*')
+              const left = ((await c.search({ deleted: false }, { uid: true })) || []) as number[]
+              if (left.length) throw new Error('The mail server did not empty this folder.')
+            }
+          } finally { lock.release() }
+        })
+        this.dropFolderMessages(f.id)
+        this.recount(f.id)
+      } catch (e) {
+        failed.push(`${(this.accountRow(f.account_id) as Row)?.email || ''}: ${friendly(e)}`)
+        this.syncFolder(f.account_id, f.id, false).catch(() => {})
+      }
       this.emit({ type: 'messages', accountId: f.account_id }); this.emit({ type: 'folders', accountId: f.account_id })
     }
     this.badge()
+    if (failed.length) throw new Error(failed.join(' · '))
   }
 
   async markFolderRead(folderId: string) {
@@ -1249,7 +1272,8 @@ export class MailService {
           unread: f.status?.unseen ?? 0, total: f.status?.messages ?? 0,
         })
       }
-      for (const [p, r] of known) if (!seen.has(p)) this.db.prepare('delete from folders where id = ?').run(r.id)
+      // its mail goes with it, or it stays as ghosts in search and conversations (1 Dec 2026)
+      for (const [p, r] of known) if (!seen.has(p)) { this.dropFolderMessages(r.id); this.db.prepare('delete from folders where id = ?').run(r.id) }
     })()
     this.applyRoles(accountId)
     // folders never opened show the server's own unread count; synced ones count from the cache
@@ -1418,7 +1442,7 @@ export class MailService {
           refs: header('references') || null, gm_thrid: m.threadId ? String(m.threadId) : null,
           from_name: from.name || '', from_email: (from.address || '').toLowerCase(),
           to_json: JSON.stringify(env.to || []), cc_json: JSON.stringify(env.cc || []), reply_to: env.replyTo?.[0]?.address || null,
-          subject: env.subject || '', date: new Date(env.date || m.internalDate || now()).getTime(),
+          subject: env.subject || '', date: goodDate(env.date, m.internalDate),
           seen: m.flags?.has('\\Seen') ? 1 : 0, flagged: m.flags?.has('\\Flagged') ? 1 : 0, answered: m.flags?.has('\\Answered') ? 1 : 0,
           has_attachments: hasAttachment(m.bodyStructure) ? 1 : 0, size: m.size || null,
           list_unsubscribe: header('list-unsubscribe') || null, list_id: header('list-id') || null, created_at: now(),
@@ -2592,9 +2616,8 @@ export class MailService {
   /** bring back what an archive / trash / move hid, if it has not reached the server yet */
   undo(token: string): boolean {
     let ok = false
-    const snoozes = this.snoozeTokens.get(token)
-    if (snoozes) { for (const id of snoozes) this.db.prepare('delete from snoozed where id = ?').run(id); this.snoozeTokens.delete(token) }
     const accounts = new Set<string>()
+    const cancelled = new Set<string>()
     for (const opId of token.split(',')) {
       const op = this.db.prepare(`select * from operations where id = ? and status = 'queued'`).get(opId) as Row
       if (!op) continue
@@ -2604,7 +2627,16 @@ export class MailService {
         this.recount(JSON.parse(op.payload).folderId)
       })()
       accounts.add(op.account_id)
+      cancelled.add(opId)
       ok = true
+    }
+    // a snooze's wake record goes only when its move was really taken back (1 Dec 2026: an Undo that came too late
+    // deleted the record while the mail was already in Snoozed, so it never came back; and a snooze over several
+    // accounts kept its records, since they are kept per account and the token here is all of them joined)
+    for (const [key, made] of [...this.snoozeTokens]) {
+      if (!key.split(',').every((k) => cancelled.has(k))) continue
+      for (const id of made) this.db.prepare('delete from snoozed where id = ?').run(id)
+      this.snoozeTokens.delete(key)
     }
     for (const a of accounts) { this.emit({ type: 'messages', accountId: a }); this.emit({ type: 'folders', accountId: a }) }
     this.badge()
@@ -2654,13 +2686,14 @@ export class MailService {
     try {
       let target: Row | undefined = p.targetId ? this.db.prepare('select * from folders where id = ?').get(p.targetId) as Row : undefined
       if (kind === 'archive' && !target) target = await this.ensureArchive(op.account_id)
+      let flagOk: unknown = true
       await this.run(op.account_id, async (c) => {
         const lock = await c.getMailboxLock(p.path)
         try {
-          if (kind === 'seen') await c.messageFlagsAdd(range, ['\\Seen'], { uid: true })
-          else if (kind === 'unseen') await c.messageFlagsRemove(range, ['\\Seen'], { uid: true })
-          else if (kind === 'flag') await c.messageFlagsAdd(range, ['\\Flagged'], { uid: true })
-          else if (kind === 'unflag') await c.messageFlagsRemove(range, ['\\Flagged'], { uid: true })
+          if (kind === 'seen') flagOk = await c.messageFlagsAdd(range, ['\\Seen'], { uid: true })
+          else if (kind === 'unseen') flagOk = await c.messageFlagsRemove(range, ['\\Seen'], { uid: true })
+          else if (kind === 'flag') flagOk = await c.messageFlagsAdd(range, ['\\Flagged'], { uid: true })
+          else if (kind === 'unflag') flagOk = await c.messageFlagsRemove(range, ['\\Flagged'], { uid: true })
           else if (kind === 'delete' || kind === 'trash' || kind === 'archive' || kind === 'move') {
             // the library answers false, never throws, when the server refuses, and a UID kept here may be out of date
             // (the mail moved by another app), so a delete or move could look done while the mail stayed, and the next
@@ -2695,6 +2728,8 @@ export class MailService {
         this.db.prepare('delete from operations where id = ?').run(op.id)
       })()
       if (target) this.syncLater(op.account_id, target.id)
+      // read / star the server did not take: the folder is read again, so the screen shows what is true
+      if (flagOk === false) this.syncLater(op.account_id, p.folderId)
     } catch (e) {
       const code = friendly(e)
       if (!['seen', 'unseen', 'flag', 'unflag'].includes(kind)) mailProbe({ action: `desktop-${kind}-failed`, ok: false, err: String(code).slice(0, 300), n: p.uids.length, errs: { attempts: op.attempts } })
@@ -2915,7 +2950,8 @@ export class MailService {
         this.db.prepare('update messages set answered = 1 where id = ?').run(d.replyToMessageId)
         try {
           const { folder, uid } = this.location(d.replyToMessageId)
-          await this.run(d.accountId, async (c) => {
+          // on the account the answered mail is in, which is not always the one the reply went from
+          await this.run(folder.account_id || d.accountId, async (c) => {
             const lock = await c.getMailboxLock(folder.path)
             try { await c.messageFlagsAdd(String(uid), ['\\Answered'], { uid: true }) } finally { lock.release() }
           })

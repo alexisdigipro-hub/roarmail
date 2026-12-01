@@ -70,7 +70,10 @@ function prefill(seed: ComposeSeed, accounts: Account[]) {
   const m = seed.source
   const accountId = m?.accountId || seed.accountId || accounts[0]?.id || ''
   if (!m || seed.kind === 'new') return { accountId, to: seed.to || '', cc: '', bcc: '', subject: seed.subject || '', body: seed.body ? esc(seed.body).replace(/\n/g, '<br>') : '', signed: false }
-  const mine = accounts.find((a) => a.id === m.accountId)?.email.toLowerCase()
+  const acc = accounts.find((a) => a.id === m.accountId)
+  const mine = acc?.email.toLowerCase()
+  // every address that is me in this account, its aliases too (1 Dec 2026: Reply All kept an alias in Cc)
+  const me = new Set([mine, ...(acc?.aliases || []).map((a) => a.email?.toLowerCase())].filter(Boolean) as string[])
   const from = m.replyTo || m.fromEmail
   // the quoted mail is cleaned like in the reader, and its web images are left out
   const quoted = m.html
@@ -85,11 +88,11 @@ function prefill(seed: ComposeSeed, accounts: Account[]) {
     return { accountId, to: '', cc: '', bcc: '', subject: prefix('Fwd'), body: `<br><br>${head}${quoted}`, signed: false }
   }
   const others = seed.kind === 'replyAll'
-    ? [...m.to, ...m.cc].filter((a) => a.address.toLowerCase() !== mine && a.address.toLowerCase() !== from.toLowerCase()).map(fmt).join(', ')
+    ? [...m.to, ...m.cc].filter((a) => !me.has(a.address.toLowerCase()) && a.address.toLowerCase() !== from.toLowerCase()).map(fmt).join(', ')
     : ''
   const header = `${fullDate(m.date)}, ${esc(m.fromName || m.fromEmail)} ${t.wrote}:`
   // replying to your own sent mail (Waiting for a reply > Nudge them, 4 Nov 2026) goes to the people it went to
-  const ownSent = from.toLowerCase() === mine
+  const ownSent = me.has(from.toLowerCase())
   const lead = seed.body ? `<div>${esc(seed.body).replace(/\n/g, '<br>')}</div>` : ''
   return { accountId, to: ownSent ? m.to.map(fmt).join(', ') : from, cc: ownSent ? m.cc.map(fmt).join(', ') : others, bcc: '', subject: prefix('Re'),
     body: `${lead}<br><br><p>${header}</p><blockquote>${quoted}</blockquote>`, signed: false }
@@ -428,10 +431,14 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
     } finally { setRt((r) => r.filter((x) => !picked.includes(x))) }
   }
 
+  const sending = useRef(false)
   async function send(at?: number) {
+    // ⌘Enter pressed twice must not send twice (the button is disabled while busy, the key was not)
+    if (sending.current) return
     if (!to.trim() && !cc.trim() && !bcc.trim()) { setError(t.noRecipient); return }
     if (rt.length) { setError(t.rt_wait); return }
     setBusy(true); setError('')
+    sending.current = true
     try {
       await saving.current
       const left = await sendLinks()
@@ -440,6 +447,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
     } catch (e: any) {
       setError(roarError(e))
       setBusy(false)
+      sending.current = false
     }
   }
 

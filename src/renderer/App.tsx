@@ -258,7 +258,9 @@ export default function App() {
       const rest = list.filter((r) => !keys.includes(keyOf(r)))
       const next = rest[Math.min(first, rest.length - 1)]
       // the next one opens at once; the rows slide out and the list closes up behind them
-      setSelected(next ? [keyOf(next)] : [])
+      // only when what is open or picked is what leaves: trashing another row from its hover buttons no longer
+      // throws the mail being read out of the reader (1 Dec 2026)
+      setSelected((sel) => (sel.some((k) => keys.includes(k)) ? (next ? [keyOf(next)] : []) : sel))
       leave(keys).then(() => {
         setRows((rs) => rs.filter((r) => !keys.includes(keyOf(r))))
         setResults((rs) => rs && rs.filter((r) => !keys.includes(keyOf(r))))
@@ -267,7 +269,7 @@ export default function App() {
       const patch = action === 'seen' ? { seen: true } : action === 'unseen' ? { seen: false } : action === 'flag' ? { flagged: true } : { flagged: false }
       const upd = (rs: MessageRow[]) => rs.map((r) => (keys.includes(keyOf(r)) ? { ...r, ...patch } : r))
       setRows(upd); setResults((rs) => rs && upd(rs))
-      if (action === 'unseen' && targets.length === 1) setSelected([])
+      if (action === 'unseen' && targets.length === 1) setSelected((sel) => (sel.length === 1 && sel[0] === keys[0] ? [] : sel))
     }
     try {
       const token = await api.act(ids, action, folderId)
@@ -280,7 +282,8 @@ export default function App() {
       } else if (action === 'seen' || action === 'unseen' || action === 'flag' || action === 'unflag') {
         const back: Action = action === 'seen' ? 'unseen' : action === 'unseen' ? 'seen' : action === 'flag' ? 'unflag' : 'flag'
         remember(async () => { await actRef.current(targets, back, undefined, 'undo'); return true })
-      }
+      } else loadRows() // nothing was done (it is already in that folder): the rows come back at once, not later
+
     } catch (e) { flash({ text: clean(e) }); loadRows() }
   }, [list, folderRole, doUndo])
   actRef.current = act
@@ -736,7 +739,8 @@ export default function App() {
     api.setSetting('accountOrder', v); setPrefs((p) => ({ ...p, accountOrder: v }))
   }
   const viewRole = scope.folderId ? folders.find((f) => f.id === scope.folderId)?.role : scope.accountId === 'all' ? scope.role : undefined
-  const binRole = viewRole === 'trash' || viewRole === 'spam' ? viewRole : null
+  // not while one person's or one project's mail is shown: that list reaches outside Trash, and Empty would still empty it all
+  const binRole = (viewRole === 'trash' || viewRole === 'spam') && !scope.person && !(scope as any).project ? viewRole : null
   const failed = outbox.filter((o) => o.status === 'failed')
   const waiting = outbox.filter((o) => o.status !== 'failed' && !o.scheduled && o.sendAt < Date.now() - 1000)
   const later = outbox.filter((o) => o.status !== 'failed' && o.scheduled)
