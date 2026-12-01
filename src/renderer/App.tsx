@@ -26,7 +26,14 @@ const SettingsSheet = lazy(() => import('./components/SettingsSheet').then((m) =
 const ContactsSheet = lazy(() => import('./components/Contacts').then((m) => ({ default: m.ContactsSheet })))
 const FilesSheet = lazy(() => import('./components/Files').then((m) => ({ default: m.FilesSheet })))
 const StatsSheet = lazy(() => import('./components/Stats').then((m) => ({ default: m.StatsSheet })))
-const keyOf = (r: MessageRow) => r.threadId || r.id
+const keyOf = (r: MessageRow) => (r as any)._k || r.threadId || r.id
+// search gives one row per mail, so two mails of one conversation would share a key: clicking one picked both and
+// Trash took both rows away (1 Dec 2026). Rows that share a conversation get their own id as key.
+const ownKeys = (rows: MessageRow[]) => {
+  const n = new Map<string, number>()
+  for (const r of rows) if (r.threadId) n.set(r.threadId, (n.get(r.threadId) || 0) + 1)
+  return rows.map((r) => (r.threadId && (n.get(r.threadId) || 0) > 1 ? ({ ...r, _k: r.id } as MessageRow) : r))
+}
 // the filter buttons above the list, like Airmail's
 const FILTERS: [ListFilter, string, Key][] = [['unread', 'unread', 'fl_unread'], ['flagged', 'star', 'fl_flagged'], ['attachments', 'clip', 'fl_attachments'], ['threads', 'chat', 'fl_threads'], ['promos', 'funnel', 'fl_promos']]
 /** the Inbox itself (an account's, or all of them), where Promotions apart takes the promotions out (1 Nov 2026) */
@@ -193,11 +200,11 @@ export default function App() {
     let live = true
     const acc = scope.accountId === 'all' ? undefined : scope.accountId
     const h = setTimeout(() => {
-      api.search(query, acc).then((r) => { if (live) setResults(r) })
+      api.search(query, acc).then((r) => { if (live) setResults(ownKeys(r)) })
       // Settings > Advanced > Online search: the servers too, a moment later (older mail than this computer has)
       if (prefs.onlineSearch && query.trim().length > 2) {
         setSearching(true)
-        api.searchOnline(query, acc).then((r) => { if (live) setResults(r) }).catch(() => {}).finally(() => { if (live) setSearching(false) })
+        api.searchOnline(query, acc).then((r) => { if (live) setResults(ownKeys(r)) }).catch(() => {}).finally(() => { if (live) setSearching(false) })
       }
     }, prefs.onlineSearch ? 450 : 160)
     return () => { live = false; clearTimeout(h); setSearching(false) }
