@@ -58,7 +58,7 @@ export default function App() {
   // Settings opened at a page (Make a Rule from This Sender: Rules, with the rule started)
   const [settingsAt, setSettingsAt] = useState<{ page: Page; rule?: Rule } | null>(null)
   const [compose, setCompose] = useState<ComposeSeed | null>(null)
-  const [moving, setMoving] = useState<{ accountId: string; ids: string[]; exclude?: string } | null>(null)
+  const [moving, setMoving] = useState<{ accountId: string; ids: string[]; exclude?: string; many?: boolean } | null>(null)
   const [snoozing, setSnoozing] = useState<string[] | null>(null)
   const [showScheduled, setShowScheduled] = useState(false)
   const [roar, setRoar] = useState<{ kind: 'share' | 'task'; m: MessageFull } | null>(null)
@@ -559,7 +559,11 @@ export default function App() {
   const openMove = useCallback((targets: MessageRow[]) => {
     if (!targets.length) return
     const accountId = targets[0].accountId
-    setMoving({ accountId, ids: targets.filter((r) => r.accountId === accountId).map(keyOf), exclude: scope.folderId })
+    // mails of several accounts (All Inboxes, All Trash…) move together: the picker then offers the kinds of folder
+    // every account has (Inbox, Archive, Junk, Trash) and each mail goes to its own account's (Alex, 1 Dec 2026:
+    // "it does not move them all"; only the first account's mails used to move, with no word about the rest)
+    const many = targets.some((r) => r.accountId !== accountId)
+    setMoving({ accountId, ids: targets.map(keyOf), exclude: many ? undefined : scope.folderId, many })
   }, [scope.folderId])
 
   const doSnooze = async (keys: string[], until: number | null) => {
@@ -1080,8 +1084,22 @@ export default function App() {
       {settingsOpen && <SettingsSheet accounts={accounts} start={settingsAt} onAddAccount={() => setAdding(true)} onLook={setPrefs} onClose={() => { setSettingsOpen(false); setSettingsAt(null); api.settings().then((s) => { setPrefs(s); applyLook(s) }) }} />}
       </Suspense>
       {moving && (
-        <MovePicker accountId={moving.accountId} exclude={moving.exclude} onClose={() => setMoving(null)}
-          onPick={(fid) => { const targets = list.filter((r) => moving.ids.includes(keyOf(r))); setMoving(null); act(targets, 'move', fid) }} />
+        <MovePicker accountId={moving.accountId} exclude={moving.exclude} roles={moving.many} onClose={() => setMoving(null)}
+          onPick={async (fid) => {
+            const targets = list.filter((r) => moving.ids.includes(keyOf(r)))
+            setMoving(null)
+            if (!fid.startsWith('role:')) { act(targets, 'move', fid); return }
+            const role = fid.slice(5)
+            const missed: string[] = []
+            for (const acc of [...new Set(targets.map((r) => r.accountId))]) {
+              const mine = targets.filter((r) => r.accountId === acc)
+              const to = (await api.folders(acc)).find((f) => f.role === role)
+              if (to) await act(mine, 'move', to.id)
+              else if (role === 'archive') await act(mine, 'archive') // an account with no Archive folder gets one
+              else missed.push(accounts?.find((a) => a.id === acc)?.email || acc)
+            }
+            if (missed.length) flash({ text: `${t.noSuchFolder}: ${missed.join(', ')}`, ms: 6000 })
+          }} />
       )}
       {snoozing && <TimePicker title={t.snoozeUntil} aside onClose={() => setSnoozing(null)} onPick={(at) => { const keys = snoozing; setSnoozing(null); doSnooze(keys, at) }} />}
       {compose && <Composer seed={compose} accounts={accounts} onClose={(saved) => { setCompose(null); if (saved) flash({ text: t.draftSaved, ms: 2600 }) }} onSent={sent} />}

@@ -4,12 +4,20 @@ import type { Folder } from '../../shared/api'
 import { t } from '../i18n'
 import { Icon, folderIcon } from './Icon'
 
-export function MovePicker({ accountId, exclude, onPick, onClose }: { accountId: string; exclude?: string; onPick: (folderId: string) => void; onClose: () => void }) {
+const ROLES = ['inbox', 'archive', 'spam', 'trash'] as const
+
+/** `roles`: the mails are of several accounts, so only the kinds of folder are offered ('role:<kind>' is picked) */
+export function MovePicker({ accountId, exclude, roles, onPick, onClose }: { accountId: string; exclude?: string; roles?: boolean; onPick: (folderId: string) => void; onClose: () => void }) {
   const [folders, setFolders] = useState<Folder[]>([])
   const [q, setQ] = useState('')
   const [pick, setPick] = useState(0)
 
-  useEffect(() => { window.roarmail.folders(accountId).then((f) => setFolders(f.filter((x) => x.id !== exclude))) }, [accountId])
+  useEffect(() => {
+    window.roarmail.folders(accountId).then((f) => {
+      if (!roles) { setFolders(f.filter((x) => x.id !== exclude)); return }
+      setFolders(ROLES.map((r) => ({ ...(f.find((x) => x.role === r) || f[0]), id: `role:${r}`, role: r, depth: 0 } as Folder)).filter((x) => x && x.id))
+    })
+  }, [accountId, roles])
 
   const name = (f: Folder) => (f.role ? (t as Record<string, string>)[f.role] || f.name : f.name)
   const list = folders.filter((f) => !q || name(f).toLowerCase().includes(q.toLowerCase()) || f.path.toLowerCase().includes(q.toLowerCase()))
