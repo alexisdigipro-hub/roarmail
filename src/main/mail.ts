@@ -259,7 +259,7 @@ export class MailService {
   private retry = new Map<string, NodeJS.Timeout>()
   private backfilling = new Set<string>()
   private backfillQueue: Promise<unknown> = Promise.resolve()
-  private flagPass = new Map<string, number>()
+  private allPass = new Map<string, number>()
   private started = now()
   private tokens = new Map<string, { access: string; expires: number }>()
   private poll: NodeJS.Timeout | null = null
@@ -1336,8 +1336,14 @@ export class MailService {
         // when the server has fewer than we do, or every 6 hours; and only messages that really changed are written
         if (max != null) {
           const known = (this.db.prepare('select count(*) n from message_folders where folder_id = ?').get(folderId) as Row).n as number
-          const whole = known <= FLAG_WINDOW || known > (mb.exists || 0) || now() - (this.flagPass.get(folderId) ?? this.started) > 6 * 36e5
-          if (whole) this.flagPass.set(folderId, now())
+          // when the whole folder was last gone through is kept with the folder (1 Dec 2026: it was kept in memory
+          // from the moment the app started, so with RoarMail quit every day, read state and deletions older than the
+          // newest 2000 never came across). A folder never gone through takes a moment of its own within the first six
+          // hours, so they do not all come at once.
+          let passed = Number(folder.flag_pass) || 0
+          if (!passed) { passed = now() - Math.floor(Math.random() * 6 * 36e5); this.db.prepare('update folders set flag_pass = ? where id = ?').run(passed, folderId) }
+          const whole = known <= FLAG_WINDOW || known > (mb.exists || 0) || now() - passed > 6 * 36e5
+          if (whole && now() - passed > 10 * 60e3) this.db.prepare('update folders set flag_pass = ? where id = ?').run(now(), folderId)
           const min = (this.db.prepare(whole ? 'select min(uid) m from message_folders where folder_id = ?'
             : `select min(uid) m from (select uid from message_folders where folder_id = ? order by uid desc limit ${FLAG_WINDOW})`).get(folderId) as Row).m as number
           const local = new Map((this.db.prepare(`select mf.uid, mf.message_id, m.pending_op, m.seen, m.flagged, m.answered from message_folders mf
@@ -2682,6 +2688,11 @@ export class MailService {
     for (const a of this.db.prepare('select id, trash_days, junk_days from accounts where enabled = 1').all() as Row[]) {
       for (const [role, days] of [['trash', a.trash_days], ['spam', a.junk_days]] as [string, number][]) {
         if (!days) continue
+        // every mail of that Trash or Junk is brought here first, once a day (1 Dec 2026: only mail this computer
+        // already held was ever erased, so older mail stayed for ever). A mail is erased the set number of days after
+        // RoarMail first saw it there, never by its own date: an old mail put in the Trash today keeps its days.
+        const f = this.folderByRole(a.id, role as FolderRole)
+        if (f && now() - (this.allPass.get(f.id) || 0) > 24 * 36e5) { this.allPass.set(f.id, now()); this.syncFolderAll(f.id).catch(() => {}) }
         const old = this.db.prepare(`select m.id from messages m join message_folders mf on mf.message_id = m.id join folders f on f.id = mf.folder_id
           where f.account_id = ? and f.role = ? and m.created_at < ? and m.pending_op is null`).all(a.id, role, now() - days * 864e5) as Row[]
         // in Trash, trash means delete for good; Junk goes to Trash first
@@ -2790,6 +2801,17 @@ export class MailService {
     return this.folderByRole(accountId, 'archive')
   }
 
+  private async ensureDrafts(accountId: string): Promise<Row | undefined> {
+    const existing = this.db.prepare(`select * from folders where account_id = ? and lower(name) in ('drafts', 'draft', 'πρόχειρα')`).get(accountId) as Row
+    if (existing) { this.db.prepare(`update folders set role = 'drafts' where id = ?`).run(existing.id); return this.folderByRole(accountId, 'drafts') }
+    const created = await this.run(accountId, (c) => c.mailboxCreate(`${(c as any).namespace?.prefix || ''}Drafts`)) as any
+    const p = created?.path || 'Drafts'
+    this.db.prepare(`insert into folders (id, account_id, path, name, role) values (?,?,?,?, 'drafts')
+      on conflict(account_id, path) do update set role = 'drafts'`).run(uuid(), accountId, p, 'Drafts')
+    this.emit({ type: 'folders', accountId })
+    return this.folderByRole(accountId, 'drafts')
+  }
+
   // ---------- drafts ----------
 
   private draftRow(d: Draft, id: string, push: number) {
@@ -2839,7 +2861,9 @@ export class MailService {
   }
   private async pushDraftNow(r: Row) {
     const d = this.draftOf(r)
-    const folder = this.folderByRole(d.accountId, 'drafts')
+    // an account with no Drafts folder gets one, as it gets an Archive (1 Dec 2026: the draft stayed on this computer
+    // only and showed nowhere)
+    const folder = this.folderByRole(d.accountId, 'drafts') || await this.ensureDrafts(d.accountId).catch(() => undefined)
     if (!folder) { this.db.prepare('update drafts set push = 0 where id = ?').run(r.id); return }
     const raw = await this.compose(d, `<${uuid()}@${this.accountRow(d.accountId).email.split('@')[1] || 'roarmail.local'}>`).compile().build()
     await this.run(d.accountId, (c) => c.append(folder.path, raw, ['\\Draft', '\\Seen']))
