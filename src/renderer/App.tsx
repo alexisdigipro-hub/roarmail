@@ -114,6 +114,7 @@ export default function App() {
   const rowsAsked = useRef(0)
   // the Promotions pill above the Inbox: its numbers come with every reload of the list (1 Nov 2026)
   const [promos, setPromos] = useState<PromoCount | null>(null)
+  const bumpSearch = useRef<() => void>(() => {})
   const loadRows = useCallback(() => {
     const n = ++rowsAsked.current
     const sc = scopeRef.current
@@ -170,7 +171,7 @@ export default function App() {
     }
     if (e.type === 'composeDone') { if (e.outboxId) sentRef.current(e.outboxId, e.at); else if (e.saved) flash({ text: t.draftSaved, ms: 2600 }) }
     if (e.type === 'outbox') loadOutbox()
-    if (e.type === 'opFailed') flash({ text: `${t.opFailed} (${e.error})` })
+    if (e.type === 'opFailed') { flash({ text: `${t.opFailed} (${e.error})` }); bumpSearch.current() }
     if (e.type === 'sound') playNewMail(e.sound)
     if (e.type === 'lock') { setLocked(e.locked); if (!e.locked) { loadAccounts(); loadOutbox(); loadFolders(); loadRows(); api.settings().then((x) => { setPrefs(x); applyLook(x) }) } }
   }), [])
@@ -194,7 +195,10 @@ export default function App() {
     return api.update?.on(setUpdate)
   }, [])
 
-  // search as you type, across the open account (or all)
+  // search as you type, across the open account (or all); asked again when the mail changed under it (an Undo, a move
+  // that failed), so what was taken out of the results comes back
+  const [searchTick, setSearchTick] = useState(0)
+  bumpSearch.current = () => setSearchTick((n) => n + 1)
   useEffect(() => {
     if (!query.trim()) { setResults(null); return }
     let live = true
@@ -208,7 +212,7 @@ export default function App() {
       }
     }, prefs.onlineSearch ? 450 : 160)
     return () => { live = false; clearTimeout(h); setSearching(false) }
-  }, [query, scope.accountId, prefs.onlineSearch])
+  }, [query, scope.accountId, prefs.onlineSearch, searchTick])
 
   const list = results ?? rows
   // new mail in the same list (or rows back from Undo) drops in; another folder brings its whole list in instead
@@ -243,7 +247,7 @@ export default function App() {
   const doUndo = useCallback(async () => {
     const e = undoStack.current.pop()
     if (!e) return
-    if (await e.undo()) { redoStack.current.push(e); flash({ text: t.undone, ms: 1600 }) }
+    if (await e.undo()) { redoStack.current.push(e); setSearchTick((n) => n + 1); flash({ text: t.undone, ms: 1600 }) }
     else flash({ text: t.undoLate, ms: 2600 })
   }, [flash])
   const doRedo = useCallback(() => { const e = redoStack.current.pop(); if (e) e.redo() }, [])
@@ -304,8 +308,11 @@ export default function App() {
     for (const [email, name] of senders) if (await api.blockSender(email, true, name).catch(() => false)) named = named || name
     await act(targets, 'junk')
     const one = targets[0]
-    flash({ text: report ? t.bl_reported : named ? `${t.bl_named} ${named}` : `${t.bl_done} ${one?.fromName || one?.fromEmail || ''}`, ms: 5000 })
-  }, [act])
+    // Undo on the same line: the senders are unblocked and the mail comes back (the hover button asks nothing first,
+    // and this line used to take the place of the move's own Undo)
+    flash({ text: report ? t.bl_reported : named ? `${t.bl_named} ${named}` : `${t.bl_done} ${one?.fromName || one?.fromEmail || ''}`, ms: 4600,
+      undo: () => { for (const email of senders.keys()) api.blockSender(email, false).catch(() => {}); doUndo() } })
+  }, [act, doUndo])
 
   const openSnooze = useCallback((targets: MessageRow[]) => { if (targets.length) setSnoozing(targets.map(keyOf)) }, [])
 
@@ -582,7 +589,7 @@ export default function App() {
     const first = list.findIndex((r) => keys.includes(keyOf(r)))
     const rest = list.filter((r) => !keys.includes(keyOf(r)))
     setSelected(rest[Math.min(first, rest.length - 1)] ? [keyOf(rest[Math.min(first, rest.length - 1)])] : [])
-    leave(keys).then(() => setRows((rs) => rs.filter((r) => !keys.includes(keyOf(r)))))
+    leave(keys).then(() => { setRows((rs) => rs.filter((r) => !keys.includes(keyOf(r)))); setResults((rs) => rs && rs.filter((r) => !keys.includes(keyOf(r)))) })
     try {
       const token = await api.snooze(ids, until)
       flash({ text: until ? `${t.snoozedToast} ${short(until)}` : t.setAside, undo: token ? () => { api.undo(token).then(() => loadRows()) } : undefined })

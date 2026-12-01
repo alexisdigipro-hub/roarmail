@@ -1212,10 +1212,16 @@ export class MailService {
     this.recount(folderId)
     this.emit({ type: 'messages', accountId: f.account_id }); this.emit({ type: 'folders', accountId: f.account_id })
     this.badge()
-    await this.run(f.account_id, async (c) => {
-      const lock = await c.getMailboxLock(f.path)
-      try { if ((c.mailbox as any).exists) await c.messageFlagsAdd('1:*', ['\\Seen']) } finally { lock.release() }
-    })
+    try {
+      await this.run(f.account_id, async (c) => {
+        const lock = await c.getMailboxLock(f.path)
+        try { if ((c.mailbox as any).exists && (await c.messageFlagsAdd('1:*', ['\\Seen'])) === false) throw new Error('The mail server did not mark this folder as read.') } finally { lock.release() }
+      })
+    } catch (e) {
+      // not done on the server (offline, refused): the folder is read again so the screen shows what is true
+      this.syncLater(f.account_id, folderId, 1e3)
+      throw e
+    }
   }
 
   /** the whole folder: what the first sync left out (it takes the recent ones) comes down in batches */
@@ -1525,7 +1531,8 @@ export class MailService {
   /** the number on the Dock icon (Settings > General): unread in the inboxes, unread in every folder that holds mail, or none */
   badge() {
     const s = this.settings(), mode = s.dockBadge
-    const where = mode === 'all' ? `coalesce(f.role, '') not in ('trash', 'spam', 'sent', 'drafts')` : `f.role = 'inbox'`
+    // Gmail's All Mail and Starred hold the same mails again, so they are not counted a second time
+    const where = mode === 'all' ? `coalesce(f.role, '') not in ('trash', 'spam', 'sent', 'drafts', 'all', 'flagged')` : `f.role = 'inbox'`
     // Promotions apart (1 Nov 2026): an inbox's promotions do not count
     const promo = !s.promosApart ? '' : mode === 'all'
       ? ` and not (${this.promoSql(s)} and exists (select 1 from message_folders x join folders y on y.id = x.folder_id where x.message_id = m.id and y.role = 'inbox'))`
@@ -2561,11 +2568,11 @@ export class MailService {
     const marks = ids.map(() => '?').join(',')
     // a message already on its way somewhere (a block's sweep, an earlier click) is not moved twice
     const moving = action !== 'seen' && action !== 'unseen' && action !== 'flag' && action !== 'unflag'
-    const rows = this.db.prepare(`select m.id, m.account_id, f.id as folder_id, f.path, f.role, mf.uid from messages m
+    const rows = this.db.prepare(`select m.id, m.account_id, f.id as folder_id, f.path, f.role, f.uidvalidity as uv, mf.uid from messages m
       join message_folders mf on mf.message_id = m.id join folders f on f.id = mf.folder_id where m.id in (${marks})${moving ? ' and m.pending_op is null' : ''}`).all(...ids) as Row[]
-    const groups = new Map<string, { accountId: string; folderId: string; path: string; role: string | null; uids: number[]; ids: string[] }>()
+    const groups = new Map<string, { accountId: string; folderId: string; path: string; role: string | null; uv: string; uids: number[]; ids: string[] }>()
     for (const r of rows) {
-      if (!groups.has(r.folder_id)) groups.set(r.folder_id, { accountId: r.account_id, folderId: r.folder_id, path: r.path, role: r.role, uids: [], ids: [] })
+      if (!groups.has(r.folder_id)) groups.set(r.folder_id, { accountId: r.account_id, folderId: r.folder_id, path: r.path, role: r.role, uv: r.uv ? String(r.uv) : '', uids: [], ids: [] })
       groups.get(r.folder_id)!.uids.push(r.uid); groups.get(r.folder_id)!.ids.push(r.id)
     }
     const addOp = this.db.prepare(`insert into operations (id, account_id, kind, payload, status, created_at, run_at) values (?,?,?,?, 'queued', ?, ?)`)
@@ -2580,7 +2587,7 @@ export class MailService {
         for (const id of ids) st.run(v, id)
         for (const g of groups.values()) {
           accounts.add(g.accountId)
-          addOp.run(uuid(), g.accountId, action, JSON.stringify({ folderId: g.folderId, path: g.path, uids: g.uids, ids: g.ids }), now(), now())
+          addOp.run(uuid(), g.accountId, action, JSON.stringify({ folderId: g.folderId, path: g.path, uids: g.uids, ids: g.ids, uv: g.uv }), now(), now())
           this.recount(g.folderId)
         }
       })()
@@ -2609,7 +2616,7 @@ export class MailService {
           accounts.add(g.accountId)
           tokens.push(opId)
           for (const id of g.ids) hide.run(opId, id)
-          addOp.run(opId, g.accountId, kind, JSON.stringify({ folderId: g.folderId, path: g.path, uids: g.uids, ids: g.ids, targetId: target?.id || null }), now(), now() + (immediate ? 0 : UNDO_MS))
+          addOp.run(opId, g.accountId, kind, JSON.stringify({ folderId: g.folderId, path: g.path, uids: g.uids, ids: g.ids, targetId: target?.id || null, uv: g.uv }), now(), now() + (immediate ? 0 : UNDO_MS))
           this.recount(g.folderId)
         }
       })()
@@ -2687,7 +2694,7 @@ export class MailService {
     const live = this.db.prepare(`select status from operations where id = ?`).get(op.id) as Row
     if (!live || live.status !== 'queued') return
     this.db.prepare(`update operations set status = 'running' where id = ?`).run(op.id)
-    const p = JSON.parse(op.payload) as { folderId: string; path: string; uids: number[]; ids: string[]; targetId: string | null }
+    const p = JSON.parse(op.payload) as { folderId: string; path: string; uids: number[]; ids: string[]; targetId: string | null; uv?: string }
     const range = p.uids.join(',')
     const kind = op.kind as string
     try {
@@ -2697,6 +2704,10 @@ export class MailService {
       await this.run(op.account_id, async (c) => {
         const lock = await c.getMailboxLock(p.path)
         try {
+          // the folder was rebuilt on the server since this was asked (its numbering changed): the numbers kept here
+          // now belong to other mails, so nothing is done and the folder is read again (1 Dec 2026)
+          const uvNow = (c.mailbox as any)?.uidValidity
+          if (p.uv && uvNow != null && Number(uvNow) !== Number(p.uv)) throw new Error('This folder changed on the mail server. Nothing was done; try again.')
           if (kind === 'seen') flagOk = await c.messageFlagsAdd(range, ['\\Seen'], { uid: true })
           else if (kind === 'unseen') flagOk = await c.messageFlagsRemove(range, ['\\Seen'], { uid: true })
           else if (kind === 'flag') flagOk = await c.messageFlagsAdd(range, ['\\Flagged'], { uid: true })
@@ -2819,7 +2830,14 @@ export class MailService {
     this.db.prepare('delete from drafts where id = ? and id not in (select draft_id from outbox)').run(id)
   }
 
+  private pushing = new Set<string>()
   private async pushDraft(r: Row) {
+    // one at a time per draft: a slow upload used to be started again by the next round, leaving two copies
+    if (this.pushing.has(r.id)) return
+    this.pushing.add(r.id)
+    try { await this.pushDraftNow(r) } finally { this.pushing.delete(r.id) }
+  }
+  private async pushDraftNow(r: Row) {
     const d = this.draftOf(r)
     const folder = this.folderByRole(d.accountId, 'drafts')
     if (!folder) { this.db.prepare('update drafts set push = 0 where id = ?').run(r.id); return }
@@ -2942,7 +2960,9 @@ export class MailService {
       const d = this.draftOf(dr)
       const r = this.accountRow(d.accountId)
       const domain = r.email.split('@')[1] || 'roarmail.local'
-      const messageId = `<${uuid()}@${domain}>`
+      // the same Message-ID on every try of this mail (it is made from the outbox row), so if a first try did reach
+      // the server before the line dropped, the second is known as the same mail and not shown twice (1 Dec 2026)
+      const messageId = `<${o.id}@${domain}>`
       const mail = this.compose(d, messageId)
       const raw = await mail.compile().build()
       const envelope = mail.compile().getEnvelope()
@@ -3030,14 +3050,23 @@ export class MailService {
       const mine = rows.filter((r) => r.account_id === accountId)
       const folder = await this.ensureSnoozed(accountId)
       const made: string[] = []
+      const move: Row[] = []
       for (const r of mine) {
+        // a mail with no Message-ID cannot be found again to be woken: it stays where it is (it used to be moved to
+        // Snoozed with no record, for ever)
         if (!r.message_id) continue
+        // already in Snoozed: only its time changes (a second record left it there, marked as woken, at the new time)
+        if (r.folder_path === folder.path) {
+          this.db.prepare(`update snoozed set until_at = ? where account_id = ? and header_id = ? and status = 'waiting'`).run(until, accountId, r.message_id)
+          continue
+        }
+        move.push(r)
         const id = uuid()
         this.db.prepare(`insert into snoozed (id, account_id, header_id, subject, from_name, until_at, origin_path, created_at) values (?,?,?,?,?,?,?,?)`)
           .run(id, accountId, r.message_id, r.subject || '', r.from_name || r.from_email || '', until, r.folder_path || 'INBOX', now())
         made.push(id)
       }
-      const token = await this.act(mine.map((r) => r.id), 'move', folder.id)
+      const token = move.length ? await this.act(move.map((r) => r.id), 'move', folder.id) : null
       if (token) { this.snoozeTokens.set(token, made); tokens.push(token) }
     }
     this.emit({ type: 'outbox' })
