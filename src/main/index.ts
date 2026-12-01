@@ -890,6 +890,7 @@ app.whenReady().then(() => {
     const r = await dialog.showOpenDialog(senderWin(e)!, { properties: ['openFile', 'multiSelections'] })
     return r.canceled ? [] : r.filePaths
   })
+  handle('mail:attachmentFiles', (_e, id) => mail.attachmentFiles(String(id || '')))
   handle('mail:openAttachment', async (e, id) => {
     const a = await mail.attachment(id)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roarmail-'))

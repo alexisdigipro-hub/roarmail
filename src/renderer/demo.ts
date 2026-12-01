@@ -381,6 +381,7 @@ export function createDemo(): MailApi & { update: any } {
     roarmeCancelTransfer: async () => {},
     fileSizes: async (files) => files.map((f) => demoSizes[f] ?? 240e3),
     pickFiles: async () => ['Demo/Elysium_trailer_ProRes.mov'],
+    attachmentFiles: async () => [],
     openAttachment: async () => { alert('Demo: τα συνημμένα ανοίγουν στην εφαρμογή. / Attachments open in the app.') },
     saveAttachment: async () => { alert('Demo: τα συνημμένα αποθηκεύονται στην εφαρμογή. / Attachments are saved in the app.'); return null },
     openExternal: async (url) => {

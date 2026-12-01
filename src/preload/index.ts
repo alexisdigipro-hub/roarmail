@@ -26,6 +26,7 @@ const api: MailApi & { update: Record<string, (...a: any[]) => any>; rescue: (wh
   send: call('send') as MailApi['send'],
   pickFiles: call('pickFiles') as MailApi['pickFiles'],
   openAttachment: call('openAttachment') as MailApi['openAttachment'],
+  attachmentFiles: call('attachmentFiles') as MailApi['attachmentFiles'],
   saveAttachment: call('saveAttachment') as MailApi['saveAttachment'],
   openExternal: call('openExternal') as MailApi['openExternal'],
   windowColor: call('windowColor') as MailApi['windowColor'],

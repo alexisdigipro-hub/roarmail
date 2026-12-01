@@ -168,6 +168,12 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
   // the font new mail is written in (Settings > Fonts > New messages, 3 Nov 2026): shown while writing, sent around the text
   const [mailFont, setMailFont] = useState('')
   useEffect(() => { window.roarmail.settings().then((x) => setMailFont(mailFontStack(x.composeFont || ''))).catch(() => {}) }, [])
+  // a forward takes the mail's files with it (1 Dec 2026: it sent only the words, with no warning)
+  useEffect(() => {
+    const m = seed.source as any
+    if (seed.kind !== 'forward' || !m?.id || !(m.attachments || []).some((a: any) => !a.inline)) return
+    window.roarmail.attachmentFiles(m.id).then((p) => { if (p.length) { setFiles((f) => [...f, ...p.filter((x) => !f.includes(x))]); dirty.current = true } }).catch(() => {})
+  }, [])
   // the fonts of this computer in the Font menu, once read (reading them needs a click: "Your fonts…")
   const [localFonts, setLocalFonts] = useState<string[]>(knownLocalFonts)
   const draft = (): Draft => ({

@@ -1256,6 +1256,7 @@ export class MailService {
   private async syncFolders(accountId: string) {
     const list = await this.run(accountId, (c) => c.list({ statusQuery: { messages: true, unseen: true } }))
     const known = new Map((this.db.prepare('select id, path, role from folders where account_id = ?').all(accountId) as Row[]).map((r) => [r.path, r]))
+    const totalBefore = new Map((this.db.prepare('select id, total from folders where account_id = ?').all(accountId) as Row[]).map((r) => [r.id as string, r.total as number]))
     const seen = new Set<string>()
     const up = this.db.prepare(`insert into folders (id, account_id, path, name, delimiter, role, unread, total)
       values (@id, @account_id, @path, @name, @delimiter, @role, @unread, @total)
@@ -1278,8 +1279,14 @@ export class MailService {
     this.applyRoles(accountId)
     // folders never opened show the server's own unread count; synced ones count from the cache
     for (const f of this.db.prepare('select id, uidvalidity from folders where account_id = ?').all(accountId) as Row[]) {
-      if (f.uidvalidity) this.recount(f.id)
-      else {
+      if (f.uidvalidity) {
+        this.recount(f.id)
+        // a folder already read whose number of mails changed on the server (a rule filed mail there, Junk, Sent from
+        // the phone) is read again; only the Inbox used to be (1 Dec 2026)
+        const row = this.db.prepare('select path, role from folders where id = ?').get(f.id) as Row
+        const st = list.find((x) => x.path === row?.path)?.status
+        if (row && row.role !== 'inbox' && st && typeof st.messages === 'number' && totalBefore.has(f.id) && st.messages !== totalBefore.get(f.id)) this.syncLater(accountId, f.id, 2e3)
+      } else {
         const s = list.find((x) => x.path === (this.db.prepare('select path from folders where id = ?').get(f.id) as Row).path)
         this.db.prepare('update folders set unread = ? where id = ?').run(s?.status?.unseen ?? 0, f.id)
       }
@@ -2824,6 +2831,24 @@ export class MailService {
   }
 
   /** a message of the Drafts folder, back into the composer */
+  /** the files of a mail written out to a folder of their own, to go along with a forward or a reopened draft
+   *  (1 Dec 2026: a forward dropped every attachment). Pictures shown inside the text are left out. */
+  async attachmentFiles(id: string): Promise<string[]> {
+    const { mail } = await this.parsed(id)
+    const list = (mail.attachments || []).filter((a: any) => !(a.related || (a.contentDisposition === 'inline' && a.cid)) && !(isCalendar(a) && !a.filename))
+    if (!list.length) return []
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'roarmail-fwd-'))
+    const out: string[] = []
+    list.forEach((a: any, i: number) => {
+      let name = safeName(a.filename || `attachment-${i + 1}`)
+      if (out.some((x) => path.basename(x) === name)) name = `${i + 1}-${name}`
+      const file = path.join(dir, name)
+      fs.writeFileSync(file, a.content)
+      out.push(file)
+    })
+    return out
+  }
+
   async draftFromMessage(id: string): Promise<Draft> {
     const { row, mail } = await this.parsed(id)
     const addrs = (a: any) => (a ? (Array.isArray(a) ? a : [a]).flatMap((x: any) => x.value || []) : []).map((x: any) => fmtAddr({ name: x.name, address: x.address })).join(', ')
@@ -2832,6 +2857,8 @@ export class MailService {
     return {
       accountId: row.account_id, to: addrs(mail.to), cc: addrs(mail.cc), bcc: addrs(mail.bcc), subject: mail.subject || '',
       html, text: mail.text || '', inReplyTo: mail.inReplyTo || undefined, references: refs || undefined, replacesMessageId: id,
+      // its files come along: the copy on the server is deleted once this draft is saved or sent
+      attachments: await this.attachmentFiles(id).catch(() => []),
     }
   }
 
@@ -2960,7 +2987,10 @@ export class MailService {
       this.emit({ type: 'messages', accountId: d.accountId })
     } catch (e) {
       const code = friendly(e)
-      if (transient(code) && this.settings().retrySending) {
+      // tried again by itself, but not for ever: a server name that does not exist gives up after 3 tries, a line that
+      // is down or a busy server after 12 (about an hour); then it shows as failed, with its reason, Retry and Edit
+      // (1 Dec 2026: it said only "1 waiting", with no word why and no way out)
+      if (transient(code) && this.settings().retrySending && o.attempts < (code === 'host' ? 3 : 12)) {
         this.db.prepare(`update outbox set status = 'queued', attempts = attempts + 1, send_at = ?, last_error = ? where id = ?`)
           .run(now() + Math.min(30e3 * (o.attempts + 1), 5 * 60e3), code, o.id)
       } else {

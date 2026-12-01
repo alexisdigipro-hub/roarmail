@@ -662,6 +662,8 @@ export interface MailApi {
   fileSizes(files: string[]): Promise<number[]>
   pickFiles(): Promise<string[]>
   openAttachment(id: string): Promise<void>
+  /** a mail's files written to temporary files, for a forward */
+  attachmentFiles(messageId: string): Promise<string[]>
   /** into Settings' downloads folder (returns where it went), or asks where; null = cancelled */
   saveAttachment(id: string): Promise<string | null>
   openExternal(url: string): Promise<void>
