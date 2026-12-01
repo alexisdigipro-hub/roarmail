@@ -1197,3 +1197,10 @@ html[data-still] :is(.st-tile, .work-body .ev, .ct-file):hover, html[data-lite] 
 .rows > .swipe { content-visibility: auto; contain-intrinsic-size: auto 76px; }
 .rows > .swipe.moving { content-visibility: visible; }
 html[data-glass-av] .avatar, html[data-glass-av] .acct-av, html[data-glass-av] .big-acc { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Move to…: the search one row, its sign at the left and the words beside it, no box inside the box (Alex, 1 Dec:
+   "the window is all wrong"; the sheet's form labels stack their contents, as the RoarMe sheet's did) */
+.picker label.search { flex-direction: row; align-items: center; gap: 10px; height: 42px; margin: 0 0 10px; padding: 0 14px; font-size: 14px; color: var(--muted); }
+.picker label.search input { flex: 1; min-width: 0; height: auto; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; font-size: 14px; }
+.picker label.search input:focus { box-shadow: none; outline: none; }
+.picker .picker-list .folder { border-radius: 10px; }
