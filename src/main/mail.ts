@@ -2668,25 +2668,20 @@ export class MailService {
             // again by its UIDs and by its Message-ID, do it again to what is still there, and fail out loud if it stays.
             const del = kind === 'delete' || (kind === 'trash' && !target)
             if (!del && !target) throw new Error('No folder to move to.')
-            const mids = (this.db.prepare(`select message_id from messages where id in (${p.ids.map(() => '?').join(',')}) and message_id is not null`).all(...p.ids) as Row[]).map((r) => r.message_id as string)
-            const here = async (uids: string) => {
-              const got = new Set<number>(((await c.search({ uid: uids, deleted: false }, { uid: true })) || []) as number[])
-              for (const mid of mids) for (const u of ((await c.search({ header: { 'message-id': mid }, deleted: false }, { uid: true })) || []) as number[]) got.add(u)
-              return [...got]
-            }
+            // do it, then look whether the server still has them under those UIDs; once more if so, and say so out
+            // loud if they stay. (0.40.4: no search by Message-ID any more: it asked the server once per mail, which
+            // held the account for minutes on a big delete, and could catch another copy of the same mail)
+            const still = async (uids: string) => ((await c.search({ uid: uids, deleted: false }, { uid: true })) || []) as number[]
             const doIt = (uids: string) => (del ? c.messageDelete(uids, { uid: true }) : c.messageMove(uids, target!.path, { uid: true }))
             const t0 = Date.now()
-            const caps = [...((c as any).capabilities?.keys?.() || [])].filter((k: string) => /MOVE|UIDPLUS|IMAP4/.test(k)).join(' ')
             const first = await doIt(range)
-            const left0 = await here(range)
-            let left = left0, second: unknown = null
+            const left0 = await still(range)
+            let left = left0
             const note = (err?: string) => mailProbe({ action: `desktop-${del ? 'delete' : kind}`, ms: Date.now() - t0, ok: !err, err: err || null, n: p.uids.length,
-              errs: { role: (this.db.prepare('select role from folders where id = ?').get(p.folderId) as Row)?.role || null, to: target?.role || (target ? 'folder' : null),
-                first: first === false ? 'false' : first ? 'ok' : String(first), leftAfter: left0.length, second: second === null ? null : second === false ? 'false' : 'ok', leftEnd: left.length,
-                mids: mids.length, caps, host: (c as any).host || null, last: String((c as any).lastResponse?.text || '').slice(0, 160) } })
+              errs: { to: target?.role || (target ? 'folder' : null), first: first === false ? 'false' : 'ok', leftAfter: left0.length, leftEnd: left.length } })
             if (left.length) {
-              second = await doIt(left.join(','))
-              left = ((await c.search({ uid: left.join(','), deleted: false }, { uid: true })) || []) as number[]
+              await doIt(left.join(','))
+              left = await still(left.join(','))
               if (left.length) { note(del ? 'notDeleted' : 'notMoved'); throw Object.assign(new Error(del ? 'The mail server did not delete this mail.' : 'The mail server did not move this mail.'), { code: del ? 'notDeleted' : 'notMoved' }) }
             }
             note()
