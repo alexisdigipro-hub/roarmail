@@ -2564,9 +2564,15 @@ export class MailService {
           else if (action === 'junk') target = g.role === 'spam' ? this.folderByRole(g.accountId, 'trash') : this.folderByRole(g.accountId, 'spam') || this.folderByRole(g.accountId, 'trash')
           else target = this.folderByRole(g.accountId, action === 'archive' ? 'archive' : 'trash')
           if (action === 'move' && !target) continue
-          if (target && target.id === g.folderId) continue
-          // trash in Trash deletes for good; archive with no Archive folder makes one when the op runs
-          const kind: MoveKind = action === 'junk' ? (target?.role === 'spam' ? 'move' : g.role === 'trash' ? 'delete' : 'trash')
+          // already in the folder it would go to: a move or an archive has nothing to do, but Trash pressed in the
+          // Trash (or Junk on a mail in the Trash) deletes for good. This line used to skip those too, so nothing was
+          // ever sent to the server and the mail came back at the next look (Alex, 1 Dec: "I delete from All Trash and
+          // they come back")
+          const same = !!target && target.id === g.folderId
+          if (same && action !== 'trash' && action !== 'junk') continue
+          if (same) target = undefined
+          // archive with no Archive folder makes one when the op runs
+          const kind: MoveKind = same ? 'delete' : action === 'junk' ? (target?.role === 'spam' ? 'move' : g.role === 'trash' ? 'delete' : 'trash')
             : action === 'trash' && g.role === 'trash' ? 'delete' : action === 'move' ? 'move' : action
           const opId = uuid()
           accounts.add(g.accountId)
