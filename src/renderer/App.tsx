@@ -228,8 +228,28 @@ export default function App() {
   const folderRole = scope.folderId ? folders.find((f) => f.id === scope.folderId)?.role : scope.role
   const inDrafts = folderRole === 'drafts' && !results
 
-  const act = useCallback(async (targets: MessageRow[], action: Action, folderId?: string) => {
+  // Undo and Redo (Alex, 1 Dec 2026: "undo with Command Z, and redo"): the last things done to mail, newest last.
+  // ⌘Z takes the newest back, ⇧⌘Z does it again. Read, unread and star can always be taken back; a move, archive or
+  // delete only until it has gone to the mail server (a few seconds), and then it says so.
+  const undoStack = useRef<{ undo: () => Promise<boolean>; redo: () => void }[]>([])
+  const redoStack = useRef<{ undo: () => Promise<boolean>; redo: () => void }[]>([])
+  const doUndo = useCallback(async () => {
+    const e = undoStack.current.pop()
+    if (!e) return
+    if (await e.undo()) { redoStack.current.push(e); flash({ text: t.undone, ms: 1600 }) }
+    else flash({ text: t.undoLate, ms: 2600 })
+  }, [flash])
+  const doRedo = useCallback(() => { const e = redoStack.current.pop(); if (e) e.redo() }, [])
+  const actRef = useRef<(targets: MessageRow[], action: Action, folderId?: string, from?: 'undo' | 'redo') => Promise<void>>(async () => {})
+
+  const act = useCallback(async (targets: MessageRow[], action: Action, folderId?: string, from?: 'undo' | 'redo') => {
     if (!targets.length) return
+    const remember = (undo: () => Promise<boolean>) => {
+      if (from === 'undo') return
+      if (!from) redoStack.current = []
+      undoStack.current.push({ undo, redo: () => { actRef.current(targets, action, folderId, 'redo') } })
+      if (undoStack.current.length > 30) undoStack.current.shift()
+    }
     const ids = targets.flatMap((r) => r.ids)
     const keys = targets.map(keyOf)
     if (action === 'archive' || action === 'trash' || action === 'move' || action === 'junk') {
@@ -254,10 +274,16 @@ export default function App() {
       if (token) {
         actionSound(action === 'archive' ? 'archive' : action === 'trash' ? 'trash' : 'archive')
         const word = action === 'archive' ? t.archived : action === 'move' ? t.moved : action === 'junk' ? (folderRole === 'spam' ? t.trashed : t.junked) : folderRole === 'trash' ? t.deleted : t.trashed
-        flash({ text: targets.length > 1 ? `${word} · ${targets.length}` : word, undo: () => { api.undo(token).then((ok) => { if (ok) { loadRows(); setSelected(keys) } }) } })
+        remember(() => api.undo(token).then((ok) => { if (ok) { loadRows(); setSelected(keys) } return ok }))
+        // the toast leaves a little before the change goes to the server, so its Undo never comes too late
+        flash({ text: targets.length > 1 ? `${word} · ${targets.length}` : word, ms: 4600, undo: () => { doUndo() } })
+      } else if (action === 'seen' || action === 'unseen' || action === 'flag' || action === 'unflag') {
+        const back: Action = action === 'seen' ? 'unseen' : action === 'unseen' ? 'seen' : action === 'flag' ? 'unflag' : 'flag'
+        remember(async () => { await actRef.current(targets, back, undefined, 'undo'); return true })
       }
     } catch (e) { flash({ text: clean(e) }); loadRows() }
-  }, [list, folderRole])
+  }, [list, folderRole, doUndo])
+  actRef.current = act
 
   // Block (2 Nov 2026): the address and the sender's name from any address; the mail goes to Junk, not Trash.
   // The block runs first: what it already moved is not moved twice, the rest (another folder, a selection) goes after
@@ -589,6 +615,12 @@ export default function App() {
         return
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'a' && !el.closest?.('.read')) { e.preventDefault(); setSelected(list.map(keyOf)); return }
+      // ⌘Z undo, ⇧⌘Z (or ⌘Y) redo, for what was done to mail; in a field the keys keep their own meaning (returned above)
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
+        e.preventDefault()
+        if (e.shiftKey || e.key === 'y') doRedo(); else doUndo()
+        return
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key
       // Shift + arrows: the selection grows or shrinks from where it started, one row at a time
@@ -610,7 +642,7 @@ export default function App() {
       else if (k === 'ArrowUp' || k === 'k') { e.preventDefault(); move(-1) }
       else if (k === 'c' || k === 'n') { e.preventDefault(); setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId }) }
       else if (k === '/') { e.preventDefault(); openSearch() }
-      else if (k === 'z' && toast?.undo) { toast.undo(); setToast(null) }
+      else if (k === 'z') { setToast(null); doUndo() }
       else if (k === 'Escape') setSelected([])
       else if (!chosen.length) return
       else if (k === 'e') act(chosen, 'archive')
