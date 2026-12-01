@@ -57,6 +57,14 @@ export class RoarMe {
     this.sb.auth.onAuthStateChange(() => { this.me = null; this.onChange() })
   }
 
+  /** one line about a mail action into roar_mail_probe (own rows only), to see from the real numbers why a delete or a
+   *  move does not hold (Alex, 1 Dec); nothing of the mail itself, only counts, the folder's kind and the server's words */
+  probe(row: Record<string, unknown>) {
+    this.sb.auth.getSession().then(({ data }) => {
+      if (data.session) this.sb.from('roar_mail_probe').insert({ via: 'desktop', ...row }).then(() => {}, () => {})
+    }, () => {})
+  }
+
   private async userId(): Promise<string> {
     const { data } = await this.sb.auth.getSession()
     const id = data.session?.user.id

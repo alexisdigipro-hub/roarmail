@@ -7,7 +7,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypt
 import os from 'os'
 import path from 'path'
 import { openStore } from './store'
-import { MailService } from './mail'
+import { MailService, setMailProbe } from './mail'
 import { autodetect } from './autodetect'
 import { readCsv, readVcf } from './contacts'
 import { RoarMe } from './roarme'
@@ -779,6 +779,7 @@ app.whenReady().then(() => {
 
   // RoarMe: the account, sharing into chats, tasks and the calendar
   const roarme = new RoarMe(() => { emit({ type: 'roarme' }); roarAccount?.nudge() })
+  setMailProbe((row) => roarme.probe(row))
   // the Roar Account (3 Nov 2026): RoarMail's setup synced to every computer signed in, and the ✦ AI
   roarAccount = new RoarAccount(mail, roarme, () => emit({ type: 'roarSync' }))
   roarAccount.start()
