@@ -1231,3 +1231,218 @@ html[data-glass-av] .avatar, html[data-glass-av] .acct-av, html[data-glass-av] .
 .link-sheet .warn-list { margin: 10px 0 0; }
 .sheet.folder-sheet .row.end, .sheet.link-sheet .row.end { margin-top: 20px; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .sheet.folder-sheet .row.end .pill, .sheet.link-sheet .row.end .pill { height: 36px; padding: 0 16px; font-size: 14px; }
+
+/* =====================================================================
+   Liquid (Alex, 1 Dec 2026: "a theme all in liquid glass, the buttons with animations, everywhere, on every page;
+   nothing showing through, nothing spilling over"). A third theme beside Simba and Pumba; neither of them changes.
+   The columns are clear glass on a backdrop of soft colour that drifts slowly; whatever floats over other things
+   (menus, windows, toasts, the writing window) is solid, lit like glass, so nothing reads through;
+   buttons are glass capsules: a light runs across them under the pointer, they lift, and squash when pressed.
+   Only transform, opacity and a button's own light move. It rests under Motion off, power saving and Reduce motion,
+   and Glass off / power saving turn every pane solid.
+   ===================================================================== */
+html[data-theme='liquid'] {
+  --bg: #0a0c12;
+  --panel: radial-gradient(120% 55% at 0% 0%, rgba(255, 255, 255, .1), transparent 62%), linear-gradient(165deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .05) 42%, rgba(255, 255, 255, .075));
+  --side: radial-gradient(140% 40% at 0% 0%, rgba(255, 255, 255, .12), transparent 62%), linear-gradient(165deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .06) 42%, rgba(255, 255, 255, .09));
+  --panel-2: #262a37; --panel-3: #303545; --float: #222632;
+  --sheen: linear-gradient(165deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, 0) 52%);
+  --glass: rgba(255, 255, 255, .07); --glass-2: rgba(255, 255, 255, .13);
+  --edge: rgba(255, 255, 255, .12); --edge-2: rgba(255, 255, 255, .2);
+  --text: #f4f6fa; --muted: rgba(226, 232, 244, .62);
+  --accent: #2f9bff; --accent-2: #62b6ff; --accent-ink: #fff;
+  --field: rgba(0, 0, 0, .24);
+  --blur: blur(24px) saturate(170%);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px rgba(255, 255, 255, .08), 0 34px 90px rgba(0, 0, 0, .5);
+  --sel: linear-gradient(135deg, color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, .1)), color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, .05)));
+  --sel-edge: color-mix(in srgb, var(--accent) 50%, rgba(255, 255, 255, .3)); --glow: none;
+  --lq-top: rgba(255, 255, 255, .34); --lq-rim: rgba(255, 255, 255, .14); --lq-low: rgba(0, 0, 0, .16);
+  --lq-fill: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .07));
+  --lq-fill-2: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, .12));
+  --lq-run: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, .3) 50%, transparent 64%);
+  --lq-drop: 0 6px 16px rgba(0, 0, 0, .22);
+  --lq-squash: cubic-bezier(.3, 1.6, .5, 1);
+  color-scheme: dark;
+}
+html[data-theme='liquid'][data-mode='light'] {
+  --bg: #e6ecf5;
+  --panel: radial-gradient(120% 55% at 0% 0%, rgba(255, 255, 255, .7), transparent 62%), linear-gradient(165deg, rgba(255, 255, 255, .74), rgba(255, 255, 255, .5) 42%, rgba(255, 255, 255, .62));
+  --side: radial-gradient(140% 40% at 0% 0%, rgba(255, 255, 255, .7), transparent 62%), linear-gradient(165deg, rgba(255, 255, 255, .66), rgba(255, 255, 255, .42) 42%, rgba(255, 255, 255, .54));
+  --panel-2: #fcfdff; --panel-3: #fff; --float: #f8faff;
+  --sheen: linear-gradient(165deg, #fff, rgba(255, 255, 255, 0) 55%);
+  --glass: rgba(26, 44, 84, .05); --glass-2: rgba(26, 44, 84, .09);
+  --edge: rgba(26, 40, 72, .1); --edge-2: rgba(26, 40, 72, .17);
+  --text: #141922; --muted: rgba(20, 28, 44, .6);
+  --accent: #1784f0; --accent-2: #1784f0;
+  --field: rgba(255, 255, 255, .72);
+  --shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .6), 0 30px 70px rgba(30, 50, 100, .22);
+  --sel: linear-gradient(135deg, color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, .8)), color-mix(in srgb, var(--accent) 9%, rgba(255, 255, 255, .6)));
+  --sel-edge: color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, .6));
+  --lq-top: #fff; --lq-rim: rgba(26, 40, 72, .1); --lq-low: rgba(26, 40, 72, .08);
+  --lq-fill: linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .62));
+  --lq-fill-2: linear-gradient(180deg, #fff, rgba(255, 255, 255, .82));
+  --lq-run: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, .95) 50%, transparent 64%);
+  --lq-drop: 0 5px 14px rgba(30, 50, 100, .13);
+  color-scheme: light;
+}
+/* Glass off and power saving: every pane solid */
+html[data-theme='liquid'][data-surface='solid'], html[data-theme='liquid'][data-lite] { --panel: #262a37; --side: #2a2e3c; --sheen: linear-gradient(transparent, transparent); }
+html[data-theme='liquid'][data-mode='light'][data-surface='solid'], html[data-theme='liquid'][data-mode='light'][data-lite] { --panel: #f7f9fd; --side: #eff3fa; }
+
+/* the backdrop: soft colour the glass has something to bend, drifting very slowly on its own layer */
+html[data-theme='liquid'] body { background: linear-gradient(160deg, #11141d, #07080c); }
+html[data-theme='liquid'][data-mode='light'] body { background: linear-gradient(160deg, #f2f6fc, #dde5f1); }
+html[data-theme='liquid'] body::before {
+  inset: -18%;
+  background: radial-gradient(34% 36% at 22% 24%, color-mix(in srgb, var(--accent) 60%, transparent), transparent 70%),
+    radial-gradient(30% 34% at 82% 30%, rgba(92, 108, 255, .46), transparent 70%),
+    radial-gradient(36% 38% at 66% 84%, rgba(178, 84, 255, .4), transparent 70%),
+    radial-gradient(26% 30% at 30% 78%, rgba(0, 212, 200, .26), transparent 70%);
+}
+html[data-theme='liquid'][data-mode='light'] body::before {
+  background: radial-gradient(34% 36% at 22% 24%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 70%),
+    radial-gradient(30% 34% at 82% 30%, rgba(120, 140, 255, .32), transparent 70%),
+    radial-gradient(36% 38% at 66% 84%, rgba(214, 130, 255, .26), transparent 70%),
+    radial-gradient(26% 30% at 30% 78%, rgba(60, 220, 210, .22), transparent 70%);
+}
+@keyframes lq-drift { from { transform: translate3d(-2%, -1.5%, 0) rotate(-3deg) scale(1); } to { transform: translate3d(2.5%, 2%, 0) rotate(4deg) scale(1.08); } }
+html[data-theme='liquid'][data-surface='glass']:not([data-still]):not([data-lite]) body::before { animation: lq-drift 38s ease-in-out infinite alternate; will-change: transform; }
+html[data-theme='liquid'] .app { background: none; }
+
+/* the columns: clear panes with a bright top edge and light pooling inside */
+html[data-theme='liquid'] :is(.rail, .folders, .list, .viewer, .work-panel) {
+  border-color: rgba(255, 255, 255, .16);
+  box-shadow: inset 0 1px 0 var(--lq-top), inset 1px 0 0 rgba(255, 255, 255, .07), inset 0 -26px 46px -34px rgba(255, 255, 255, .16), 0 10px 28px rgba(0, 0, 0, .26);
+}
+html[data-theme='liquid'][data-mode='light'] :is(.rail, .folders, .list, .viewer, .work-panel) {
+  border-color: rgba(255, 255, 255, .9);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -26px 46px -34px rgba(255, 255, 255, .9), 0 10px 28px rgba(30, 50, 100, .12);
+}
+html[data-theme='liquid'].win-resizing :is(.rail, .folders, .list, .viewer, .work-panel) { box-shadow: none !important; }
+
+/* what floats over other things (windows, menus, toasts, the writing window) is solid glass: nothing reads through */
+html[data-theme='liquid'] .sheet-wrap { background: rgba(6, 8, 14, .5); }
+html[data-theme='liquid'][data-mode='light'] .sheet-wrap { background: rgba(40, 56, 96, .26); }
+html[data-theme='liquid'] .sheet { border-radius: 28px; }
+html[data-theme='liquid'] :is(.pop, .suggest, .attach-menu, .hover-card, .toast, .quick) {
+  box-shadow: inset 0 1px 0 var(--lq-top), inset 0 0 0 1px var(--lq-rim), 0 18px 44px rgba(0, 0, 0, .34);
+}
+html[data-theme='liquid'][data-mode='light'] :is(.pop, .suggest, .attach-menu, .hover-card, .toast, .quick) {
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px var(--lq-rim), 0 18px 44px rgba(30, 50, 100, .2);
+}
+
+/* ---------- buttons: glass capsules ---------- */
+html[data-theme='liquid'] .pill {
+  border-radius: 999px; background: var(--lq-run) 130% 0 / 260% 100% no-repeat, var(--lq-fill);
+  box-shadow: inset 0 1px 0 var(--lq-top), inset 0 -1px 0 var(--lq-low), inset 0 0 0 1px var(--lq-rim), var(--lq-drop);
+  transition: transform .34s var(--lq-squash), background-position .75s cubic-bezier(.2, .7, .2, 1), box-shadow .25s, filter .25s, color .2s, opacity .2s;
+}
+html[data-theme='liquid'] .pill:hover { background: var(--lq-run) -30% 0 / 260% 100% no-repeat, var(--lq-fill-2); transform: translateY(-1px); }
+html[data-theme='liquid'] .pill:active { transform: scale(.95, .9); transition-duration: .08s; }
+html[data-theme='liquid'] .pill:disabled { transform: none; background-position: 130% 0, 0 0; }
+html[data-theme='liquid'] .pill.ghost { background: var(--lq-run) 130% 0 / 260% 100% no-repeat; box-shadow: none; }
+html[data-theme='liquid'] .pill.ghost:hover { background: var(--lq-run) -30% 0 / 260% 100% no-repeat, var(--glass-2); box-shadow: inset 0 0 0 1px var(--lq-rim); }
+html[data-theme='liquid'] .pill.primary {
+  color: var(--accent-ink);
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, .42) 50%, transparent 64%) 130% 0 / 260% 100% no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 74%, #fff), var(--accent) 52%, color-mix(in srgb, var(--accent) 86%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 6px rgba(0, 0, 0, .18), inset 0 0 0 1px rgba(255, 255, 255, .14), 0 8px 22px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+html[data-theme='liquid'] .pill.primary:hover {
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, .42) 50%, transparent 64%) -30% 0 / 260% 100% no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 74%, #fff), var(--accent) 52%, color-mix(in srgb, var(--accent) 86%, #000));
+  filter: brightness(1.06);
+}
+/* round tool buttons: a drop of glass under the pointer */
+html[data-theme='liquid'] .tool { border-radius: 50%; transition: transform .34s var(--lq-squash), background .2s, color .2s, box-shadow .2s, opacity .2s; }
+html[data-theme='liquid'] .tool:hover { background: var(--lq-fill-2); box-shadow: inset 0 1px 0 var(--lq-top), inset 0 0 0 1px var(--lq-rim), var(--lq-drop); transform: scale(1.08); }
+html[data-theme='liquid'] .tool:active { transform: scale(.88); transition-duration: .08s; }
+/* the accent buttons that are tools (New, a chosen filter): the same lit glass as the main pill */
+html[data-theme='liquid'] .tool.compose-btn, html[data-theme='liquid'] .tool.compose-btn:hover {
+  border-radius: 999px;
+  background: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, .42) 50%, transparent 64%) 130% 0 / 260% 100% no-repeat,
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 74%, #fff), var(--accent) 52%, color-mix(in srgb, var(--accent) 86%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 6px rgba(0, 0, 0, .18), inset 0 0 0 1px rgba(255, 255, 255, .14), 0 8px 22px color-mix(in srgb, var(--accent) 42%, transparent);
+  transition: transform .34s var(--lq-squash), background-position .75s cubic-bezier(.2, .7, .2, 1), filter .25s;
+}
+html[data-theme='liquid'] .tool.compose-btn:hover { background-position: -30% 0, 0 0; transform: translateY(-1px) scale(1.03); filter: brightness(1.06); }
+html[data-theme='liquid'] .tool.compose-btn:active { transform: scale(.95, .9); }
+html[data-theme='liquid'] :is(.pill-group, .composer-tools) .tool.on-filter, html[data-theme='liquid'] :is(.pill-group, .composer-tools) .tool.on-filter:hover {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 74%, #fff), var(--accent) 55%, color-mix(in srgb, var(--accent) 86%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 4px 12px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+html[data-theme='liquid'] :is(.pill-group, .composer-tools) {
+  background: var(--lq-fill); box-shadow: inset 0 1px 0 var(--lq-top), inset 0 -1px 0 var(--lq-low), inset 0 0 0 1px var(--lq-rim), var(--lq-drop);
+}
+/* the choices: a glass well, and the lens a bright drop with a faint split of colour at its rim */
+html[data-theme='liquid'] .seg { background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 5px rgba(0, 0, 0, .28); }
+html[data-theme='liquid'][data-mode='light'] .seg { background: rgba(26, 44, 84, .07); box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 5px rgba(26, 44, 84, .1); }
+html[data-theme='liquid'] .lens::before {
+  background: var(--lq-fill-2);
+  box-shadow: inset 0 1px 0 var(--lq-top), inset 0 -1px 0 var(--lq-low), inset 0 0 0 1px var(--lq-rim), -1.5px 0 3px -1px rgba(255, 90, 130, .4), 1.5px 0 3px -1px rgba(80, 170, 255, .45), 0 5px 14px rgba(0, 0, 0, .24);
+}
+html[data-theme='liquid'][data-mode='light'] .lens::before {
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px var(--lq-rim), -1.5px 0 3px -1px rgba(255, 90, 130, .3), 1.5px 0 3px -1px rgba(80, 170, 255, .35), 0 4px 12px rgba(30, 50, 100, .16);
+}
+html[data-theme='liquid'] :is(.list-lens, .sig-list, .acct-list, .ct-list).lens::before {
+  background: var(--sel); box-shadow: inset 0 1px 0 var(--lq-top), inset 0 0 0 1px var(--sel-edge);
+}
+html[data-theme='liquid'] .pill-group.filter-lens::before {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 74%, #fff), var(--accent) 55%, color-mix(in srgb, var(--accent) 86%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 4px 12px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* ---------- lists ---------- */
+html[data-theme='liquid'] :is(.msg.on, .folder.on, .suggest li.on) { background: var(--sel); box-shadow: inset 0 1px 0 var(--lq-top), inset 0 0 0 1px var(--sel-edge); }
+html[data-theme='liquid'] .folder { border-radius: 999px; }
+html[data-theme='liquid'] .folder .ic { transition: transform .4s var(--lq-squash), color .2s; }
+html[data-theme='liquid'] .folder:hover .ic { transform: scale(1.14) rotate(-5deg); }
+html[data-theme='liquid'] :is(.msg, .folder):hover:not(.on) { background: var(--glass); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lq-top) 40%, transparent); }
+html[data-theme='liquid'] .count {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 72%, #fff), var(--accent) 60%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 3px 9px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+html[data-theme='liquid'] .dot { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 0 9px color-mix(in srgb, var(--accent) 60%, transparent); }
+html[data-theme='liquid'] :is(.avatar, .acc) {
+  background-image: radial-gradient(120% 90% at 30% 0%, rgba(255, 255, 255, .42), transparent 55%), linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(0, 0, 0, .16));
+}
+html[data-theme='liquid'] .avatar { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -3px 6px rgba(0, 0, 0, .16); }
+html[data-theme='liquid'] .acc { transition: transform .34s var(--lq-squash), box-shadow .2s; }
+html[data-theme='liquid'] .acc:hover { transform: scale(1.07); }
+html[data-theme='liquid'] .acc:active { transform: scale(.9); transition-duration: .08s; }
+
+/* switches: a glass track, the knob a bead that stretches as it is pressed */
+html[data-theme='liquid'] .switch i { background: rgba(0, 0, 0, .26); box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 5px rgba(0, 0, 0, .3); }
+html[data-theme='liquid'][data-mode='light'] .switch i { background: rgba(26, 44, 84, .12); box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 5px rgba(26, 44, 84, .12); }
+html[data-theme='liquid'] .switch i::after { background: linear-gradient(180deg, #fff, #e6ebf5); box-shadow: inset 0 1px 0 #fff, 0 2px 6px rgba(0, 0, 0, .34); transition: transform .4s var(--lq-squash), width .25s var(--ease); }
+html[data-theme='liquid'] .switch input:checked + i {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #000), var(--accent) 60%, color-mix(in srgb, var(--accent) 80%, #fff));
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .22), 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+html[data-theme='liquid'] .switch input:checked + i::after { background: linear-gradient(180deg, #fff, #e6ebf5); }
+html[data-theme='liquid']:not([data-still]):not([data-lite]) .switch input:active + i::after { width: 25px; }
+html[data-theme='liquid']:not([data-still]):not([data-lite]) .switch input:checked:active + i::after { transform: translateX(13px); }
+
+/* ---------- fields ---------- */
+html[data-theme='liquid'] :is(.search, .sheet input, .sheet select, .set-row select) { box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 5px rgba(0, 0, 0, .2); transition: box-shadow .25s; }
+html[data-theme='liquid'][data-mode='light'] :is(.search, .sheet input, .sheet select, .set-row select) { box-shadow: inset 0 0 0 1px var(--edge), inset 0 2px 5px rgba(26, 44, 84, .07); }
+html[data-theme='liquid'] :is(.search:focus-within, .sheet input:focus, .sheet select:focus) {
+  box-shadow: inset 0 0 0 1px var(--sel-edge), 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+/* ---------- how things arrive: like a drop that settles ---------- */
+@keyframes lq-sheet { 0% { opacity: 0; transform: translateY(22px) scale(.9); } 62% { opacity: 1; transform: translateY(-2px) scale(1.012); } 100% { opacity: 1; transform: none; } }
+@keyframes lq-menu { 0% { opacity: 0; transform: scale(.82); } 65% { opacity: 1; transform: scale(1.025); } 100% { opacity: 1; transform: none; } }
+html[data-theme='liquid'] .sheet { animation: lq-sheet .46s cubic-bezier(.2, .9, .3, 1) both; }
+html[data-theme='liquid'] :is(.pop, .suggest, .attach-menu, .hover-card) { animation: lq-menu .3s cubic-bezier(.2, .9, .3, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='liquid'] body::before, html[data-theme='liquid'] :is(.sheet, .pop, .suggest, .attach-menu, .hover-card) { animation: none !important; }
+  html[data-theme='liquid'] :is(.pill, .tool, .acc):is(:hover, :active), html[data-theme='liquid'] .folder:hover .ic { transform: none; }
+  html[data-theme='liquid'] .pill { transition: none; }
+}
+html[data-theme='liquid']:is([data-still], [data-lite]) :is(.pill, .tool, .acc):is(:hover, :active), html[data-theme='liquid']:is([data-still], [data-lite]) .folder:hover .ic { transform: none; }
+
+/* the theme's tile and its own colour in Settings */
+.theme-tile.liquid .tile-art { background: radial-gradient(50px 40px at 18% 22%, rgba(47, 155, 255, .75), transparent 70%), radial-gradient(54px 40px at 86% 30%, rgba(92, 108, 255, .6), transparent 70%), radial-gradient(60px 40px at 60% 100%, rgba(178, 84, 255, .55), transparent 70%), linear-gradient(160deg, #11141d, #07080c); }
+.theme-tile.liquid .tile-art::after { content: ''; position: absolute; left: 12px; right: 12px; top: 17px; height: 20px; border-radius: 10px; background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .14)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 0 0 1px rgba(255, 255, 255, .2), 0 4px 10px rgba(0, 0, 0, .3); }
+html[data-theme='liquid'] .accent-dot.theme-own { --c: #2f9bff; }

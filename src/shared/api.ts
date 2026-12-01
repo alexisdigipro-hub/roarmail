@@ -292,7 +292,7 @@ export interface Settings {
   /** follow the system, or always dark / always light */
   appearance: 'system' | 'dark' | 'light'
   // the look, as in RoarMe's Settings > Appearance
-  theme: 'simba' | 'pumba'
+  theme: 'simba' | 'pumba' | 'liquid'
   /** a key of ACCENTS, or '' for the theme's own colour */
   accent: string
   font: 'system' | 'inter' | 'manrope' | 'dmsans' | 'grotesk' | 'serif' | 'mono'
