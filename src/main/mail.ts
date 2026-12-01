@@ -2652,25 +2652,26 @@ export class MailService {
           else if (kind === 'unseen') await c.messageFlagsRemove(range, ['\\Seen'], { uid: true })
           else if (kind === 'flag') await c.messageFlagsAdd(range, ['\\Flagged'], { uid: true })
           else if (kind === 'unflag') await c.messageFlagsRemove(range, ['\\Flagged'], { uid: true })
-          else if (kind === 'delete' || (kind === 'trash' && !target)) {
-            // the library answers false, never throws, when the server refuses; and a UID kept here may be out of date.
-            // So: delete, look whether they are still there, find them by their Message-ID if so, and fail out loud
-            // if they stay (Alex, 1 Dec: "I delete it from All Trash and it comes back")
-            await c.messageDelete(range, { uid: true })
-            let left = ((await c.search({ uid: range }, { uid: true })) || []) as number[]
+          else if (kind === 'delete' || kind === 'trash' || kind === 'archive' || kind === 'move') {
+            // the library answers false, never throws, when the server refuses, and a UID kept here may be out of date
+            // (the mail moved by another app), so a delete or move could look done while the mail stayed, and the next
+            // sync brought it back (Alex, 1 Dec: "moves and deletes on the desktop"). Now: do it, look for the mail
+            // again by its UIDs and by its Message-ID, do it again to what is still there, and fail out loud if it stays.
+            const del = kind === 'delete' || (kind === 'trash' && !target)
+            if (!del && !target) throw new Error('No folder to move to.')
             const mids = (this.db.prepare(`select message_id from messages where id in (${p.ids.map(() => '?').join(',')}) and message_id is not null`).all(...p.ids) as Row[]).map((r) => r.message_id as string)
-            const more: number[] = []
-            for (const mid of mids) for (const u of ((await c.search({ header: { 'message-id': mid } }, { uid: true })) || []) as number[]) more.push(u)
-            const again = [...new Set([...left, ...more])]
-            if (again.length) {
-              await c.messageDelete(again.join(','), { uid: true })
-              left = ((await c.search({ uid: again.join(',') }, { uid: true })) || []) as number[]
-              if (left.length) throw Object.assign(new Error('The mail server did not delete this mail.'), { code: 'notDeleted' })
+            const here = async (uids: string) => {
+              const got = new Set<number>(((await c.search({ uid: uids, deleted: false }, { uid: true })) || []) as number[])
+              for (const mid of mids) for (const u of ((await c.search({ header: { 'message-id': mid }, deleted: false }, { uid: true })) || []) as number[]) got.add(u)
+              return [...got]
             }
-          } else if (target) {
-            if (!(await c.messageMove(range, target.path, { uid: true }))) {
-              const left = ((await c.search({ uid: range }, { uid: true })) || []) as number[]
-              if (left.length) throw Object.assign(new Error('The mail server did not move this mail.'), { code: 'notMoved' })
+            const doIt = (uids: string) => (del ? c.messageDelete(uids, { uid: true }) : c.messageMove(uids, target!.path, { uid: true }))
+            await doIt(range)
+            let left = await here(range)
+            if (left.length) {
+              await doIt(left.join(','))
+              left = ((await c.search({ uid: left.join(','), deleted: false }, { uid: true })) || []) as number[]
+              if (left.length) throw Object.assign(new Error(del ? 'The mail server did not delete this mail.' : 'The mail server did not move this mail.'), { code: del ? 'notDeleted' : 'notMoved' })
             }
           }
         } finally { lock.release() }
