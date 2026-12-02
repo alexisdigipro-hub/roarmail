@@ -1,5 +1,6 @@
 // Statistics (29 Oct 2026): how full each mailbox is on the server, how much mail there is, who sends the most
 // (by size or by count), how much of it is attachments, and the biggest messages; one account or all of them.
+import { useEscape } from '../escape'
 import { useEffect, useState } from 'react'
 import type { Account, MailStats } from '../../shared/api'
 import { size, t, when } from '../i18n'
@@ -29,8 +30,9 @@ export function StatsSheet({ accounts, onClose, onOpen }: { accounts: Account[];
   const senders = s ? [...s.senders].sort((a, b) => (by === 'bytes' ? b.bytes - a.bytes : b.count - a.count)).slice(0, 15) : []
   const top = senders[0] ? (by === 'bytes' ? senders[0].bytes : senders[0].count) : 1
 
+  useEscape(onClose)
   return (
-    <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+    <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="sheet stats" tabIndex={-1} ref={sw.ref}>
         <div className="row">
           <h1 className="grow">{t.st_title}</h1>

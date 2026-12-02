@@ -1,5 +1,6 @@
 // RoarMe in RoarMail: the account (sign in, two-step code), "Send to RoarMe", "Make it a task", and the side panel
 // with RoarMe's tasks, the calls in RoarMe chats and the THEMADLIONS hub's tasks and events.
+import { useEscape } from '../escape'
 import { useEffect, useMemo, useState } from 'react'
 import type { MessageFull, RoarMeStatus, RoarPerson, RoarRoom, RoarTask, RoarWork } from '../../shared/api'
 import { lang, t, type Key } from '../i18n'
@@ -112,6 +113,7 @@ export function ShareSheet({ message, onClose, onDone }: { message: MessageFull;
     } catch (e) { setError(clean(e)); setBusy(false) }
   }
 
+  useEscape(onClose)
   return (
     <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
       <div className="sheet roarme-sheet">
@@ -172,6 +174,7 @@ export function TaskSheet({ message, onClose, onDone }: { message: MessageFull; 
     catch (e) { setError(clean(e)); setBusy(false) }
   }
 
+  useEscape(onClose)
   return (
     <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
       <div className="sheet roarme-sheet">

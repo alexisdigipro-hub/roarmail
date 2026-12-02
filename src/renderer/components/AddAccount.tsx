@@ -1,5 +1,6 @@
 // Add an account: email, name and password; the server settings are found by themselves and
 // can be opened and changed by hand.
+import { useEscape } from '../escape'
 import { useState } from 'react'
 import type { ServerConfig, Tls } from '../../shared/api'
 import { t, type Key } from '../i18n'
@@ -56,6 +57,7 @@ export function AddAccount({ first, onDone, onCancel }: { first: boolean; onDone
     } finally { setBusy('') }
   }
 
+  useEscape(onCancel, !first)
   const set = (k: keyof ServerConfig) => (v: string) => setCfg((c) => c && ({ ...c, [k]: /Port$/.test(k) ? Number(v) || 0 : v }))
 
   return (

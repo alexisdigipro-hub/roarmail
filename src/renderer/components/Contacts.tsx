@@ -1,5 +1,6 @@
 // Contacts (Alex, 29 Oct 2026): everyone you mail with, found as you type; their card fills itself from the
 // signatures in their mail, and what you type on it stays. The list on the left, the card on the right.
+import { useEscape } from '../escape'
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type ReactNode } from 'react'
 import type { Contact, ContactFull, ContactGroup, ContactPatch } from '../../shared/api'
 import { t, when, type Key } from '../i18n'
@@ -106,6 +107,7 @@ export function ContactsSheet({ start, pictures, onClose, onWrite, onAllMail }: 
   }
   useEffect(() => { const h = setTimeout(load, q ? 160 : 0); return () => clearTimeout(h) }, [q, group])
 
+  useEscape(onClose)
   return (
     <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
       <div className="sheet contacts" tabIndex={-1} ref={groups.ref}>
