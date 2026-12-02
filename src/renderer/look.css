@@ -1446,3 +1446,19 @@ html[data-theme='liquid']:is([data-still], [data-lite]) :is(.pill, .tool, .acc):
 .theme-tile.liquid .tile-art { background: radial-gradient(50px 40px at 18% 22%, rgba(47, 155, 255, .75), transparent 70%), radial-gradient(54px 40px at 86% 30%, rgba(92, 108, 255, .6), transparent 70%), radial-gradient(60px 40px at 60% 100%, rgba(178, 84, 255, .55), transparent 70%), linear-gradient(160deg, #11141d, #07080c); }
 .theme-tile.liquid .tile-art::after { content: ''; position: absolute; left: 12px; right: 12px; top: 17px; height: 20px; border-radius: 10px; background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .14)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 0 0 1px rgba(255, 255, 255, .2), 0 4px 10px rgba(0, 0, 0, .3); }
 html[data-theme='liquid'] .accent-dot.theme-own { --c: #2f9bff; }
+
+/* =====================================================================
+   Service, 2 Dec 2026: nothing leaves the window at its smallest size (900px wide). With the wide accounts bar the
+   reader was pushed out of sight, and the side panel of tasks and calls stood wholly outside the window.
+   ===================================================================== */
+@media (max-width: 1060px) {
+  .rail.wide { width: 200px; }
+  .app:has(.rail.wide) .folders { min-width: 130px; }
+  .app:has(.rail.wide) .list { min-width: 240px; }
+  .app:has(.rail.wide) .viewer { min-width: 240px; }
+}
+@media (max-width: 1240px) {
+  /* the side panel lies over the reader's right side instead of pushing everything out */
+  .app { position: relative; }
+  .work-panel { position: absolute; top: var(--gap); right: var(--gap); bottom: var(--gap); z-index: 6; background: linear-gradient(var(--panel-2), var(--panel-2)), var(--bg); box-shadow: 0 16px 44px rgba(0, 0, 0, .34); }
+}
