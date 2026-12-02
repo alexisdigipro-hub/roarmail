@@ -590,6 +590,8 @@ export interface MailApi {
   /** Block (2 Nov 2026): the address, and with a name the same name from any address; their mail goes to Junk.
    *  Resolves true when the name was blocked too */
   blockSender(email: string, blocked: boolean, name?: string): Promise<boolean>
+  /** Not spam: the sender is unblocked and counted as someone you know from now on */
+  notSpam?(email: string, name?: string): Promise<boolean>
   blockedSenders(): Promise<string[]>
   /** Waiting for a reply (4 Nov 2026): take sent mail off that list */
   notWaiting?(ids: string[]): Promise<void>

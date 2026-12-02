@@ -857,6 +857,7 @@ app.whenReady().then(() => {
     const files = withFiles ? await Promise.all(m.attachments.map(async (a) => { const x = await mail.attachment(a.id); return { name: x.filename, type: a.mime, content: x.content } })) : []
     return roarme.share(roomId, { subject: m.subject, from: m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail, date: m.date, snippet: m.snippet || (m.text || '').slice(0, 600), messageId: m.messageId }, note || '', files)
   })
+  handle('mail:notSpam', (_e, email, name) => mail.notSpam(String(email || ''), typeof name === 'string' ? name : undefined))
   handle('mail:blockSender', (_e, email, blocked, name) => mail.blockSender(String(email || ''), !!blocked, typeof name === 'string' ? name : undefined))
   handle('mail:blockedSenders', () => mail.blockedSenders())
   handle('mail:notWaiting', (_e, ids) => mail.notWaiting(Array.isArray(ids) ? ids.map(String) : []))

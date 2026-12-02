@@ -304,6 +304,7 @@ export function createDemo(): MailApi & { update: any } {
     notPromotions: async () => {},
     forgetLearned: async () => {},
     blockSender: async () => true,
+    notSpam: async () => true,
     blockedSenders: async () => [],
     blockDomain: async () => true,
     blockList: async () => [],

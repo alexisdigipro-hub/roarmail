@@ -2024,6 +2024,18 @@ export class MailService {
 
   /** a blocked sender's mail goes straight to Junk; with their name (2 Nov 2026), the same name from any other address too.
    *  Unblocking takes the name off as well. Returns whether the name was blocked */
+  /** Not spam (Alex, 2 Dec 2026): the sender is unblocked and becomes someone you know, so nothing of theirs is sent
+   *  to Junk again by a block, the shared list or the shield. The window moves the mail itself back to the Inbox. */
+  notSpam(email: string, name?: string): boolean {
+    const e = String(email || '').toLowerCase().trim()
+    if (!e) return false
+    this.blockSender(e, false, name)
+    this.db.prepare(`insert into contacts (email, name, last_used, use_count) values (?, ?, ?, 1)
+      on conflict(email) do update set use_count = max(contacts.use_count, 1), blocked = 0, name = coalesce(contacts.name, excluded.name)`).run(e, String(name || '').trim() || null, now())
+    this.knownKept = null
+    return true
+  }
+
   blockSender(email: string, blocked: boolean, name?: string): boolean {
     const e = String(email || '').toLowerCase().trim()
     if (!e) return false
