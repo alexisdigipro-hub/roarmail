@@ -30,7 +30,7 @@ const str = (v: unknown, n = 300) => String(v ?? '').slice(0, n)
 // (service, 2 Dec 2026: the sending server was not checked at all, and the old test let 172.16.x and 2130706433 through)
 function publicHost(v: unknown): string {
   const host = str(v, 255).trim().toLowerCase()
-  const ok = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(host)
+  const ok = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,24}|xn--[a-z0-9-]{2,59})$/.test(host)
   if (!ok || /\.(local|localhost|internal|lan|home|corp|intranet|test|invalid|example)$/.test(host) || host === 'localhost') throw new Error('This mail server cannot be reached from the cloud.')
   return host
 }
