@@ -16,9 +16,18 @@ async function getKey() {
   return liveKey
 }
 
+// the key is compared by its SHA-256, in constant time (service, 2 Dec 2026)
+async function sameKey(a: string, b: string) {
+  const sum = async (v: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)))
+  const [x, y] = [await sum(a), await sum(b)]
+  let d = 0
+  for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]
+  return d === 0
+}
+
 Deno.serve(async (req) => {
   const key = await getKey()
-  if (!key || req.headers.get('x-live-key') !== key) return reply({ error: 'No' }, 401)
+  if (!key || !(await sameKey(req.headers.get('x-live-key') || '', key))) return reply({ error: 'No' }, 401)
   let b: any = {}
   try { b = await req.json() } catch { return reply({ error: 'Bad request' }, 400) }
   // New-mail notifications (26 Nov, supabase/roarmail-watch.sql): the Worker's five-minute round asks who is watched,

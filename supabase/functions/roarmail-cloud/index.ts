@@ -26,14 +26,23 @@ const MS_SCOPE = 'offline_access openid email profile https://outlook.office.com
 type Cfg = { imap_host: string; imap_port: number; imap_tls: string; smtp_host?: string; smtp_port?: number; smtp_tls?: string; username: string; kind?: string }
 
 const str = (v: unknown, n = 300) => String(v ?? '').slice(0, n)
+// a mail server is a public name: never an address in numbers (decimal, hex or dotted), never a private name
+// (service, 2 Dec 2026: the sending server was not checked at all, and the old test let 172.16.x and 2130706433 through)
+function publicHost(v: unknown): string {
+  const host = str(v, 255).trim().toLowerCase()
+  const ok = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(host)
+  if (!ok || /\.(local|localhost|internal|lan|home|corp|intranet|test|invalid|example)$/.test(host) || host === 'localhost') throw new Error('This mail server cannot be reached from the cloud.')
+  return host
+}
 function cleanCfg(c: any): Cfg {
-  const host = str(c?.imap_host, 255).trim().toLowerCase()
-  if (!/^[a-z0-9.-]+$/.test(host) || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) || host.endsWith('.local') || host.endsWith('.internal')) throw new Error('This mail server cannot be reached from the cloud.')
+  const host = publicHost(c?.imap_host)
   const port = Number(c?.imap_port) || 993
   if (![993, 143].includes(port)) throw new Error('Only IMAP on port 993 or 143 works from the cloud.')
+  // sending leaves the cloud only on the mail ports (any other port asked for becomes 465)
+  const smtpPort = [465, 587, 25].includes(Number(c?.smtp_port)) ? Number(c?.smtp_port) : 465
   return {
     imap_host: host, imap_port: port, imap_tls: c?.imap_tls === 'starttls' ? 'starttls' : 'tls',
-    smtp_host: str(c?.smtp_host, 255).trim().toLowerCase(), smtp_port: Number(c?.smtp_port) || 465, smtp_tls: str(c?.smtp_tls, 20),
+    smtp_host: str(c?.smtp_host, 255).trim() ? publicHost(c?.smtp_host) : '', smtp_port: smtpPort, smtp_tls: str(c?.smtp_tls, 20),
     username: str(c?.username, 320).trim(), kind: c?.kind === 'microsoft' ? 'microsoft' : 'password',
   }
 }

@@ -4,6 +4,7 @@
 // The passwords stay in RoarMe's Supabase Vault: they are asked from the Edge Function roarmail-creds, with a key only
 // this server and that function know, for the person the Worker has already checked. Nothing of the mail is stored.
 import http from 'node:http'
+import crypto from 'node:crypto'
 import { ImapFlow } from 'imapflow'
 import PostalMime from 'postal-mime'
 
@@ -362,11 +363,14 @@ async function setWatch(user, accounts, block) {
   return { watching: [...watch.values()].filter((w) => w.user === user && w.c?.usable).map((w) => w.account) }
 }
 
+// without its key the container answers nobody, and the key is compared in constant time (service, 2 Dec 2026)
+const keySum = (v) => crypto.createHash('sha256').update(String(v || '')).digest()
+const sameKey = (v) => !!LIVE_KEY && crypto.timingSafeEqual(keySum(v), keySum(LIVE_KEY))
 http.createServer(async (req, res) => {
   const send = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)) }
   if (req.url === '/health') { res.writeHead(200); res.end(`ok ${pool.size} ${watch.size}`); return }
   const user = String(req.headers['x-user'] || '')
-  if (!user || req.headers['x-live-key'] !== LIVE_KEY) return send(401, { error: 'No' })
+  if (!user || !sameKey(req.headers['x-live-key'])) return send(401, { error: 'No' })
   if (req.headers['x-user-token']) tokens.set(user, String(req.headers['x-user-token']))
   let raw = ''
   for await (const ch of req) { raw += ch; if (raw.length > 2e6) return send(413, { error: 'Too big' }) }
