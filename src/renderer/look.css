@@ -1462,3 +1462,100 @@ html[data-theme='liquid'] .accent-dot.theme-own { --c: #2f9bff; }
   .app { position: relative; }
   .work-panel { position: absolute; top: var(--gap); right: var(--gap); bottom: var(--gap); z-index: 6; background: linear-gradient(var(--panel-2), var(--panel-2)), var(--bg); box-shadow: 0 16px 44px rgba(0, 0, 0, .34); }
 }
+
+/* =====================================================================
+   Aura (Alex, 2 Dec 2026: "a theme that looks like RoarTransfer, with this colour coming from behind a button, a main
+   thing"). A fourth theme; the other three do not change. RoarTransfer's own look: a near-black page, cards of dark
+   glass with a bright fine rim and wide round corners, pill fields, the red. Behind the main things (the search, New,
+   the main button of a window, the open window itself) a light leaks out, magenta from the left and blue from the
+   right, with a white hairline where it meets the edge. Nothing moves; the light is a shadow, so it costs nothing.
+   ===================================================================== */
+html[data-theme='aura'] {
+  --bg: #0d0e10;
+  --panel: linear-gradient(170deg, rgba(43, 48, 56, .5), rgba(20, 22, 26, .6));
+  --side: linear-gradient(170deg, rgba(43, 48, 56, .42), rgba(20, 22, 26, .52));
+  --panel-2: #1b1d22; --panel-3: #24272d; --float: #15171b;
+  --sheen: linear-gradient(170deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, 0) 50%);
+  --glass: rgba(255, 255, 255, .055); --glass-2: rgba(255, 255, 255, .1);
+  --edge: rgba(255, 255, 255, .1); --edge-2: rgba(255, 255, 255, .18);
+  --text: #eef0f3; --muted: rgba(214, 220, 228, .62);
+  --accent: #ec1a0c; --accent-2: #ff5a4b; --accent-ink: #fff;
+  --field: rgba(0, 0, 0, .3);
+  --blur: blur(28px) saturate(150%);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 40px 100px rgba(0, 0, 0, .5);
+  --sel: linear-gradient(135deg, color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, .06)), color-mix(in srgb, var(--accent) 10%, rgba(255, 255, 255, .03)));
+  --sel-edge: color-mix(in srgb, var(--accent) 55%, rgba(255, 255, 255, .25)); --glow: none;
+  --au-a: 255, 46, 214; --au-b: 52, 92, 255;
+  --au-rim: rgba(255, 255, 255, .6);
+  --aura: 0 0 0 1px var(--au-rim), -14px 0 24px -5px rgba(var(--au-a), .85), 14px 0 24px -5px rgba(var(--au-b), .95), 0 0 12px -2px rgba(255, 255, 255, .22);
+  --aura-soft: 0 0 0 1px rgba(255, 255, 255, .5), -11px 0 20px -6px rgba(var(--au-a), .62), 11px 0 20px -6px rgba(var(--au-b), .72);
+  --aura-wide: 0 0 0 1px rgba(255, 255, 255, .4), -40px 0 90px -30px rgba(var(--au-a), .5), 40px 0 90px -30px rgba(var(--au-b), .55), 0 40px 100px rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+html[data-theme='aura'][data-mode='light'] {
+  --bg: #eceef2;
+  --panel: linear-gradient(170deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .68));
+  --side: linear-gradient(170deg, rgba(255, 255, 255, .74), rgba(255, 255, 255, .56));
+  --panel-2: #fbfbfd; --panel-3: #fff; --float: #f7f8fa;
+  --sheen: linear-gradient(170deg, #fff, rgba(255, 255, 255, 0) 55%);
+  --glass: rgba(20, 24, 34, .05); --glass-2: rgba(20, 24, 34, .09);
+  --edge: rgba(20, 24, 34, .1); --edge-2: rgba(20, 24, 34, .17);
+  --text: #16181c; --muted: rgba(22, 24, 28, .6);
+  --accent: #d40000; --accent-2: #d40000;
+  --field: rgba(255, 255, 255, .8);
+  --shadow: inset 0 1px 0 #fff, 0 30px 70px rgba(30, 34, 60, .2);
+  --sel: linear-gradient(135deg, color-mix(in srgb, var(--accent) 16%, #fff), color-mix(in srgb, var(--accent) 7%, #fff));
+  --sel-edge: color-mix(in srgb, var(--accent) 45%, rgba(255, 255, 255, .6));
+  --au-rim: #fff;
+  --aura: 0 0 0 1px var(--au-rim), -14px 0 24px -5px rgba(var(--au-a), .55), 14px 0 24px -5px rgba(var(--au-b), .6);
+  --aura-soft: 0 0 0 1px #fff, -11px 0 20px -6px rgba(var(--au-a), .4), 11px 0 20px -6px rgba(var(--au-b), .46);
+  --aura-wide: 0 0 0 1px #fff, -40px 0 90px -30px rgba(var(--au-a), .34), 40px 0 90px -30px rgba(var(--au-b), .38), 0 30px 70px rgba(30, 34, 60, .22);
+  color-scheme: light;
+}
+html[data-theme='aura'][data-surface='solid'], html[data-theme='aura'][data-lite] { --panel: #1a1c20; --side: #1e2025; --sheen: linear-gradient(transparent, transparent); }
+html[data-theme='aura'][data-mode='light'][data-surface='solid'], html[data-theme='aura'][data-mode='light'][data-lite] { --panel: #f8f9fb; --side: #f0f2f5; }
+
+/* the page: near black, a fine grid of dots, magenta haze at the left and blue at the right, as in the picture */
+html[data-theme='aura'] body { background: #0a0b0d; }
+html[data-theme='aura'][data-mode='light'] body { background: #eceef2; }
+html[data-theme='aura'] body::before {
+  inset: 0;
+  background: radial-gradient(rgba(255, 255, 255, .07) 1px, transparent 1.4px) 0 0 / 14px 14px,
+    radial-gradient(46% 62% at 20% 46%, rgba(var(--au-a), .2), transparent 72%),
+    radial-gradient(46% 62% at 82% 54%, rgba(var(--au-b), .24), transparent 72%);
+}
+html[data-theme='aura'][data-mode='light'] body::before {
+  background: radial-gradient(rgba(20, 24, 34, .08) 1px, transparent 1.4px) 0 0 / 14px 14px,
+    radial-gradient(46% 62% at 20% 46%, rgba(var(--au-a), .14), transparent 72%),
+    radial-gradient(46% 62% at 82% 54%, rgba(var(--au-b), .16), transparent 72%);
+}
+html[data-theme='aura'] .app { background: none; }
+
+/* the cards: RoarTransfer's dark glass, a bright fine rim, wide corners */
+html[data-theme='aura'] :is(.rail, .folders, .list, .viewer, .work-panel) { border-color: rgba(255, 255, 255, .18); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 20px 50px rgba(0, 0, 0, .4); }
+html[data-theme='aura'][data-mode='light'] :is(.rail, .folders, .list, .viewer, .work-panel) { border-color: #fff; box-shadow: inset 0 1px 0 #fff, 0 14px 36px rgba(30, 34, 60, .12); }
+html[data-theme='aura'].win-resizing :is(.rail, .folders, .list, .viewer, .work-panel) { box-shadow: none !important; }
+html[data-theme='aura'] .folder { border-radius: 999px; }
+
+/* the light from behind: the search, New, a window's main button, the open window */
+html[data-theme='aura'] .search { border-radius: 999px; background: #06070a; box-shadow: var(--aura-soft); color: var(--text); transition: box-shadow .25s; }
+html[data-theme='aura'][data-mode='light'] .search { background: #fff; }
+html[data-theme='aura'] .search:focus-within { box-shadow: var(--aura); }
+html[data-theme='aura'] .pill.primary, html[data-theme='aura'] .tool.compose-btn, html[data-theme='aura'] .tool.compose-btn:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), var(--aura-soft); }
+html[data-theme='aura'] .pill.primary:hover, html[data-theme='aura'] .tool.compose-btn:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34), var(--aura); filter: brightness(1.06); }
+html[data-theme='aura'] .pill.primary:disabled { box-shadow: none; filter: none; }
+html[data-theme='aura'] .list-head .pill-group.filter-lens { background: #06070a; box-shadow: var(--aura-soft); transition: box-shadow .25s; }
+html[data-theme='aura'][data-mode='light'] .list-head .pill-group.filter-lens { background: #fff; }
+html[data-theme='aura'] .list-head .pill-group.filter-lens:is(:hover, :focus-within) { box-shadow: var(--aura); }
+html[data-theme='aura'][data-lite] .list-head .pill-group.filter-lens { box-shadow: inset 0 0 0 1px var(--edge-2); }
+html[data-theme='aura'] .sheet-wrap { background: rgba(4, 5, 8, .62); }
+html[data-theme='aura'][data-mode='light'] .sheet-wrap { background: rgba(30, 34, 50, .3); }
+html[data-theme='aura'] .sheet { border-radius: 28px; box-shadow: var(--aura-wide); }
+html[data-theme='aura'] :is(.msg.on, .folder.on) { box-shadow: inset 0 0 0 1px var(--sel-edge); }
+html[data-theme='aura'][data-lite] :is(.search, .pill.primary, .tool.compose-btn) { box-shadow: inset 0 0 0 1px var(--edge-2); }
+html[data-theme='aura'][data-lite] .sheet { box-shadow: var(--shadow), inset 0 0 0 1px var(--edge-2); }
+
+/* the theme's tile and its own colour in Settings */
+.theme-tile.aura .tile-art { background: radial-gradient(60px 44px at 12% 50%, rgba(255, 46, 214, .7), transparent 72%), radial-gradient(60px 44px at 88% 50%, rgba(52, 92, 255, .8), transparent 72%), #0a0b0d; }
+.theme-tile.aura .tile-art::after { content: ''; position: absolute; left: 16px; right: 16px; top: 18px; height: 18px; border-radius: 9px; background: #06070a; box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
+html[data-theme='aura'] .accent-dot.theme-own { --c: #ec1a0c; }
