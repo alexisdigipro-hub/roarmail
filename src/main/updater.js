@@ -90,6 +90,11 @@ async function check() {
     for (const f of fs.readdirSync(dir())) if (!f.includes(version)) { try { fs.rmSync(path.join(dir(), f), { force: true, recursive: true }) } catch { /* in use */ } }
     const target = path.join(dir(), name)
     // the file only gets its final name once complete, so one that is there is whole
+    // one already there is checked against the release's sums again, not trusted for being there (service, 2 Dec 2026)
+    if (fs.existsSync(target)) {
+      const known = await expectedSum(tag, name).catch(() => '')
+      if (!known || known !== await sha256(target)) fs.rmSync(target, { force: true })
+    }
     if (!fs.existsSync(target)) {
       send({ status: 'downloading', version, progress: 0 })
       const res = await net.fetch(`https://github.com/${REPO}/releases/download/${encodeURIComponent(tag)}/${name}`, { headers: { 'User-Agent': 'RoarMail' } })

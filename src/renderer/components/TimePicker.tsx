@@ -1,5 +1,6 @@
 // One picker for "snooze until" and "send at": the ready-made times, or a day and hour of your own.
-import { useState } from 'react'
+import { useEscape } from '../escape'
+import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { localInput, presets, short } from '../when'
 import { Icon } from './Icon'
@@ -14,9 +15,12 @@ export function TimePicker({ title, aside, onPick, onClose }: {
   const list = presets()
   const [custom, setCustom] = useState(localInput(list[list.length > 1 ? 1 : 0].at))
   const [pick, setPick] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.focus() }, [])
+  useEscape(onClose)
   return (
     <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="sheet picker time-picker" tabIndex={-1} autoFocus onKeyDown={(e) => {
+      <div className="sheet picker time-picker" tabIndex={-1} ref={box} onKeyDown={(e) => {
         e.stopPropagation()
         if (e.key === 'Escape') { e.preventDefault(); onClose() }
         if ((e.target as HTMLElement).tagName === 'INPUT') return

@@ -1,5 +1,6 @@
 // Files (Alex, 29 Oct 2026): every attachment of every account in one place, by kind (PDF, pictures, video, scripts…),
 // found by its name, its sender or the subject it came with; open, save, or go to the person.
+import { useEscape } from '../escape'
 import { useEffect, useState, type MouseEvent as RMouseEvent } from 'react'
 import type { Account, FileKind, MailFile } from '../../shared/api'
 import { t, when, type Key } from '../i18n'
@@ -64,6 +65,7 @@ export function FilesSheet({ accounts, onClose, onPerson, onCard, onOpenMail }: 
     else if (id === 'delMail') delMail(f)
   }
 
+  useEscape(onClose)
   return (
     <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
       <div className="sheet contacts files" tabIndex={-1} ref={sw.ref}>

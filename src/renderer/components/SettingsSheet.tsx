@@ -1,5 +1,6 @@
 // Settings, laid out like RoarMe's: a list of pages on the left (icons, current values, a chevron, the lens
 // sliding to the open one), the page on the right with a big title. Appearance carries RoarMe's look settings.
+import { useEscape } from '../escape'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import DOMPurify from 'dompurify'
 import { SAFE_FONTS, knownLocalFonts, localStack, mailFontStack } from '../mailfonts'
@@ -69,6 +70,7 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
     return ''
   }
 
+  useEscape(onClose)
   return (
     <div className="sheet-wrap" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="sheet settings" ref={pages.ref}>
@@ -559,6 +561,7 @@ function CropPicture({ src, onCancel, onDone }: { src: string; onCancel: () => v
     ctx.drawImage(img, (BOX / 2 - w / 2 + pos.x) * k, (BOX / 2 - h / 2 + pos.y) * k, w * k, h * k)
     onDone(c.toDataURL('image/png'))
   }
+  useEscape(onCancel)
   return (
     <div className="sheet-wrap crop-wrap" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel() } }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel() }}>
@@ -632,7 +635,10 @@ function AccountServer({ a }: { a: Account }) {
   const changed = pass || (Object.keys(c) as (keyof typeof c)[]).some((k) => c[k] !== a[k])
   const save = async () => {
     setState({ busy: true })
-    const r = await window.roarmail.updateServer(a.id, { ...c, email: a.email, displayName: a.displayName, provider: a.provider }, pass || undefined)
+    // a call that fails outright (the app locked, the key store refused) says so; "Testing…" never stays for ever
+    let r: { ok: true } | { ok: false; error: string }
+    try { r = await window.roarmail.updateServer(a.id, { ...c, email: a.email, displayName: a.displayName, provider: a.provider }, pass || undefined) }
+    catch (e) { r = { ok: false, error: String((e as Error)?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') } }
     setState(r.ok ? { ok: true } : { error: r.error.startsWith('cert-host|') ? t.err_certHostType.replace('{host}', r.error.slice(10)) : t[`err_${r.error}` as Key] || r.error })
     if (r.ok) setPass('')
   }
@@ -672,11 +678,12 @@ function Signatures({ sigs, reload }: { sigs: Signature[]; reload: () => void })
   const [editing, setEditing] = useState<string | null>(sigs[0]?.id || null)
   const current = sigs.find((s) => s.id === editing)
   const lens = useLens<HTMLDivElement>(`${editing || ''}|${sigs.length}`)
+  const adding = useRef(false)
   return (
     <div className="sig-layout">
       <div className="sig-list list-lens lens" ref={lens}>
         {sigs.map((s) => <button key={s.id} className={`folder ${s.id === editing ? 'on' : ''}`} onClick={() => setEditing(s.id)}><span className="grow ellipsis">{s.name}</span></button>)}
-        <button className="pill small" onClick={async () => { const s = await window.roarmail.saveSignature({ id: '', name: t.newSignature, html: '' }); await reload(); setEditing(s.id) }}>
+        <button className="pill small" onClick={async () => { if (adding.current) return; adding.current = true; try { const s = await window.roarmail.saveSignature({ id: '', name: t.newSignature, html: '' }); await reload(); setEditing(s.id) } finally { adding.current = false } }}>
           <Icon name="plus" size={13} /> {t.newSignature}
         </button>
       </div>
@@ -948,9 +955,12 @@ function CloudMail() {
   if (!api.cloudState || !st) return null
   const go = async (id: string, send: boolean) => {
     setBusy(id); setErr((x) => ({ ...x, [id]: '' }))
-    const r = send ? await api.cloudSend!(id) : await api.cloudRemove!(id)
-    if (!r.ok) setErr((x) => ({ ...x, [id]: r.error || '' }))
-    await load(); setBusy('')
+    try {
+      const r = send ? await api.cloudSend!(id) : await api.cloudRemove!(id)
+      if (!r.ok) setErr((x) => ({ ...x, [id]: r.error || '' }))
+      await load()
+    } catch (e) { setErr((x) => ({ ...x, [id]: String((e as Error)?.message || e).slice(0, 160) })) }
+    finally { setBusy('') }
   }
   return (
     <Group title={t.cm_title} note={t.cm_note}>

@@ -69,7 +69,9 @@ Deno.serve(async (req) => {
       method: 'POST', headers: { apikey: svc, Authorization: `Bearer ${svc}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_user: user.id, p_limit: DAILY }),
     })
-    const used = take.ok ? Number(await take.json()) : 0
+    // the count could not be read: nothing is written rather than written uncounted (service, 2 Dec 2026)
+    if (!take.ok) return reply({ error: 'Try again in a moment.' }, 503)
+    const used = Number(await take.json())
     if (used < 0) return reply({ error: 'limit', limit: DAILY }, 429)
     return reply({ text: await ask(prompt(b)), used, limit: DAILY })
   } catch (e) {

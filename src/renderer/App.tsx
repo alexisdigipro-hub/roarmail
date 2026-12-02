@@ -1,4 +1,5 @@
 // RoarMail's window, laid out like Airmail: accounts rail, folders, conversation list, reader.
+import { useEscape } from './escape'
 import { GENERAL_DEFAULTS, LOOK_DEFAULTS, applyLook, useLens } from './look'
 import { useSwipeTabs } from './swipe'
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from 'react'
@@ -103,7 +104,8 @@ export default function App() {
   const filterSwipe = useSwipeTabs<ListFilter | ''>(['', ...FILTERS.map(([f]) => f)], scope.filter || '', (f) => setScope((s) => ({ ...s, filter: f || undefined })))
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const loadAccounts = useCallback(() => api.accounts().then(setAccounts), [])
+  // a read that fails (the app still starting, or locked for a moment) is asked again a few times
+  const loadAccounts = useCallback((tries = 0): Promise<void> => api.accounts().then(setAccounts).catch(() => { if (tries < 10) setTimeout(() => loadAccounts(tries + 1), 700) }), [])
   const loadFolders = useCallback(() => {
     const s = scopeRef.current
     if (s.accountId === 'all') api.unifiedFolders().then(setFolders)
@@ -130,7 +132,14 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), tst.ms ?? 6000)
   }, [])
 
-  useEffect(() => { api.lockState().then((l) => { setLocked(l.locked); if (!l.locked) { loadAccounts(); loadOutbox(); api.settings().then((x) => { setPrefs(x); applyLook(x) }) } }) }, [])
+  // the first read can fail while the app is still starting: it is asked again, the window never stays on its mark
+  useEffect(() => {
+    let tries = 0, live = true
+    const boot = () => api.lockState().then((l) => { if (!live) return; setLocked(l.locked); if (!l.locked) { loadAccounts(); loadOutbox(); api.settings().then((x) => { setPrefs(x); applyLook(x) }).catch(() => {}) } })
+      .catch(() => { if (live && tries++ < 20) setTimeout(boot, 600) })
+    boot()
+    return () => { live = false }
+  }, [])
   useEffect(() => { loadFolders(); loadRows(); setSelected([]) }, [scope])
   // RoarMe's opening: the side from the left, the rows in turn, the reader rising (once)
   useEffect(() => { const h = setTimeout(() => setIntro(false), 1600); return () => clearTimeout(h) }, [])
@@ -631,7 +640,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (compose || adding || moving || snoozing || roar || settingsOpen || el.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(el.tagName)) {
+      if (compose || adding || moving || snoozing || roar || settingsOpen || folderAsk || showScheduled || el.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(el.tagName)) {
         if (e.key === 'Escape' && el === searchRef.current) { closeSearch(); searchRef.current?.blur() }
         return
       }
@@ -680,7 +689,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [list, index, current, chosen, selected, anchor, compose, adding, moving, snoozing, roar, settingsOpen, scope, act, openCompose, openMove, openSnooze, toast, inDrafts, openRow])
+  }, [list, index, current, chosen, selected, anchor, compose, adding, moving, snoozing, roar, settingsOpen, folderAsk, showScheduled, scope, act, openCompose, openMove, openSnooze, toast, inDrafts, openRow])
 
   const title = useMemo(() => {
     if (results) return t.searchResults
@@ -730,7 +739,7 @@ export default function App() {
   // every hook above this line: React needs the same hooks on every render (0.18.2-0.18.7 opened blank)
   if (locked) return <LockScreen />
   if (!accounts) return <div className="boot"><div className="empty-mark boot-mark"><b>ROAR</b><i>MAIL</i></div></div>
-  if (!accounts.length) return <AddAccount first onDone={loadAccounts} onCancel={() => {}} />
+  if (!accounts.length) return <AddAccount first onDone={() => loadAccounts()} onCancel={() => {}} />
 
   // Settings > Appearance: unread, all messages or nothing next to the inbox and the other folders
   const counter = (f: Folder) => {
@@ -1252,8 +1261,9 @@ function FolderSheet({ ask, onClose, onDone }: { ask: { kind: 'new' | 'sub' | 'r
       onDone(ask.kind === 'custom' ? undefined : t.fm_done)
     } catch (e) { setError(clean(e)); setBusy(false) }
   }
+  useEscape(onClose)
   return (
-    <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+    <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="sheet folder-sheet">
         <h3>{title}</h3>
         {ask.kind === 'custom'
