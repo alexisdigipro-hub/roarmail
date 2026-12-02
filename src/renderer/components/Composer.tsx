@@ -65,7 +65,11 @@ function transferCard(l: RoarTransferLink) {
 function prefill(seed: ComposeSeed, accounts: Account[]) {
   if (seed.kind === 'draft' && seed.draft) {
     const d = seed.draft
-    return { accountId: d.accountId, to: d.to, cc: d.cc || '', bcc: d.bcc || '', subject: d.subject, body: tame(DOMPurify.sanitize(d.html)), signed: true }
+    return { accountId: d.accountId, to: d.to, cc: d.cc || '', bcc: d.bcc || '', subject: d.subject, // a draft can come from another program or be dropped into Drafts: no styles, forms or frames reach the window (service, 2 Dec 2026)
+      body: tame(DOMPurify.sanitize(d.html.replace(/<style[\s\S]*?<\/style>/gi, ''), {
+        FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link', 'base'],
+        FORBID_ATTR: ['srcset', 'background'],
+      }) as string), signed: true }
   }
   const m = seed.source
   const accountId = m?.accountId || seed.accountId || accounts[0]?.id || ''
@@ -261,7 +265,9 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
     const h = setInterval(() => {
       if (!dirty.current || busy) return
       dirty.current = false
-      saving.current = window.roarmail.saveDraft(draft(), false).then((id) => { draftId.current = id })
+      // a copy that could not be kept (the app was locked, the disk said no) is tried again at the next turn, and never
+      // stands in the way of Send or Close (service, 2 Dec 2026)
+      saving.current = window.roarmail.saveDraft(draft(), false).then((id) => { draftId.current = id }).catch(() => { dirty.current = true })
     }, 3000)
     return () => clearInterval(h)
   })
@@ -464,13 +470,21 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
     return window.roarmail.on((e) => { if (e.type === 'composeCloseAsk') closeRef.current() })
   }, [windowed])
 
+  const closing = useRef(false)
   async function close(choice?: 'save' | 'discard') {
     const changed = dirty.current || !!draftId.current
     if (!choice && changed) { setAsking(true); return }
-    await saving.current
-    if (choice === 'save') { await window.roarmail.saveDraft(draft(), true); onClose(true); return }
-    if (draftId.current) await window.roarmail.discardDraft(draftId.current)
-    onClose(false)
+    if (closing.current) return
+    closing.current = true
+    try {
+      await saving.current
+      if (choice === 'save') { await window.roarmail.saveDraft(draft(), true); onClose(true); return }
+      if (draftId.current) await window.roarmail.discardDraft(draftId.current)
+      onClose(false)
+    } catch (e: any) {
+      // it stays open and says why: the words are never lost quietly
+      closing.current = false; setAsking(false); setError(roarError(e))
+    }
   }
 
   closeRef.current = close
@@ -634,7 +648,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
                     <button className={`link-toggle ${link ? 'on' : ''}`} title={link ? t.rt_asLink : t.rt_attached}
                       onClick={() => { setAsLink({ ...asLink, [f]: !link }) }}>{link ? t.rt_asLink : t.rt_attached}</button>
                   )}
-                  <button onClick={() => {
+                  <button title={t.removeFile} onClick={() => {
                     if (p != null) { window.roarmail.roarmeCancelTransfer(f); return }
                     setFiles(files.filter((x) => x !== f)); dirty.current = true
                   }}><Icon name="close" size={12} /></button></span>
