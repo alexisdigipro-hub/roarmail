@@ -123,6 +123,7 @@ const api: MailApi & { update: Record<string, (...a: any[]) => any>; rescue: (wh
   notPromotions: call('notPromotions') as MailApi['notPromotions'],
   forgetLearned: call('forgetLearned') as MailApi['forgetLearned'],
   blockSender: call('blockSender') as MailApi['blockSender'],
+  notSpam: call('notSpam') as MailApi['notSpam'],
   blockedSenders: call('blockedSenders') as MailApi['blockedSenders'],
   notWaiting: call('notWaiting') as MailApi['notWaiting'],
   blockDomain: call('blockDomain') as MailApi['blockDomain'],

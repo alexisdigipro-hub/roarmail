@@ -323,6 +323,20 @@ export default function App() {
       undo: () => { for (const email of senders.keys()) api.blockSender(email, false).catch(() => {}); doUndo() } })
   }, [act, doUndo])
 
+  // Not spam (Alex, 2 Dec 2026): from Junk back to each account's Inbox, the sender unblocked and known from now on
+  const notSpam = useCallback(async (targets: MessageRow[]) => {
+    const senders = new Map<string, string>()
+    for (const x of targets) if (x.fromEmail) senders.set(x.fromEmail.toLowerCase(), x.fromName || '')
+    for (const [email, name] of senders) await api.notSpam?.(email, name).catch(() => false)
+    const missed: string[] = []
+    for (const acc of [...new Set(targets.map((r) => r.accountId))]) {
+      const to = (await api.folders(acc)).find((f) => f.role === 'inbox')
+      if (to) await act(targets.filter((r) => r.accountId === acc), 'move', to.id)
+      else missed.push(accounts?.find((a) => a.id === acc)?.email || acc)
+    }
+    flash(missed.length ? { text: `${t.noSuchFolder}: ${missed.join(', ')}`, ms: 6000 } : { text: t.bl_notSpamDone, ms: 5000 })
+  }, [act, accounts])
+
   const openSnooze = useCallback((targets: MessageRow[]) => { if (targets.length) setSnoozing(targets.map(keyOf)) }, [])
 
   const swipe = useCallback((r: MessageRow, a: SwipeAction) => {
@@ -492,7 +506,9 @@ export default function App() {
         ...(blockableDomain(emailDomain(r.fromEmail)) ? [{ id: 'blockDomain', label: `${t.bl_domain} @${emailDomain(r.fromEmail)}` }] : []),
       ] },
       null,
-      { id: 'spam', label: targets.length > 1 ? `${t.bl_report} (${targets.length})` : t.bl_report, icon: 'spam' },
+      folderRole === 'spam'
+        ? { id: 'notSpam', label: targets.length > 1 ? `${t.bl_notSpam} (${targets.length})` : t.bl_notSpam, icon: 'inbox' }
+        : { id: 'spam', label: targets.length > 1 ? `${t.bl_report} (${targets.length})` : t.bl_report, icon: 'spam' },
       { id: 'trash', label: targets.length > 1 ? `${t.trashIt} (${targets.length})` : t.trashIt, icon: 'trash' },
     ])
     if (!pick) return
@@ -517,6 +533,7 @@ export default function App() {
       // blocking also moves the message (Alex, 29 Oct), to Junk since 2 Nov 2026; unblocking takes the name off too
       else if (pick === 'block') { if (blocked) { await api.blockSender(r.fromEmail, false, r.fromName); flash({ text: `${t.unblock}: ${r.fromEmail}`, ms: 3500 }) } else blockAndJunk([r]) }
       else if (pick === 'spam') blockAndJunk(targets, true)
+      else if (pick === 'notSpam') notSpam(targets)
       else if (pick === 'blockDomain') {
         const d = emailDomain(r.fromEmail)
         if (await api.blockDomain(d, true)) { await act([r], 'junk'); flash({ text: `${t.bl_domainDone} @${d}`, ms: 5000 }) }
