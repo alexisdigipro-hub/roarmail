@@ -3296,7 +3296,7 @@ export class MailService {
     if (!['oldest', 'newest'].includes(s.threadOrder)) s.threadOrder = 'oldest'
     for (const k of ['inboxCounter', 'folderCounter'] as const) if (!['unread', 'total', 'none'].includes(s[k])) s[k] = 'unread'
     if (!['system', 'dark', 'light'].includes(s.appearance)) s.appearance = 'system'
-    if (!['simba', 'pumba', 'liquid'].includes(s.theme)) s.theme = 'simba'
+    if (!['simba', 'pumba', 'liquid', 'aura'].includes(s.theme)) s.theme = 'simba'
     return s
   }
 

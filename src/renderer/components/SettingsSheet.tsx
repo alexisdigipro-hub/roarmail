@@ -64,7 +64,7 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
   const value = (p: Page) => {
     if (!prefs) return ''
     if (p === 'accounts') return String(accounts.length)
-    if (p === 'look') return prefs.theme === 'liquid' ? 'Liquid' : prefs.theme === 'pumba' ? 'Pumba' : 'Simba'
+    if (p === 'look') return prefs.theme === 'aura' ? 'Aura' : prefs.theme === 'liquid' ? 'Liquid' : prefs.theme === 'pumba' ? 'Pumba' : 'Simba'
     if (p === 'privacy') return prefs.privacyMode ? t.on : ''
     if (p === 'about') return upd?.status === 'ready' ? t.up_readyShort : upd?.current || ''
     return ''
@@ -307,9 +307,9 @@ function Theme({ s, set }: { s: Settings; set: Set }) {
       <Group title={t.sec_colours}>
         <Line label={t.theme}>
           <div className="theme-tiles seg lens" ref={themeSeg}>
-            {(['simba', 'pumba', 'liquid'] as const).map((th) => (
+            {(['simba', 'pumba', 'liquid', 'aura'] as const).map((th) => (
               <button key={th} className={`theme-tile ${th} ${s.theme === th ? 'on' : ''}`} onClick={(e) => set('theme', th, e)}>
-                <i className="tile-art" /><span>{th === 'liquid' ? 'Liquid' : th === 'simba' ? 'Simba' : 'Pumba'}</span>
+                <i className="tile-art" /><span>{th === 'aura' ? 'Aura' : th === 'liquid' ? 'Liquid' : th === 'simba' ? 'Simba' : 'Pumba'}</span>
               </button>
             ))}
           </div>
