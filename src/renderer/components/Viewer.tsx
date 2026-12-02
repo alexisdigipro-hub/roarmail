@@ -1,6 +1,7 @@
 // Reading a conversation: every message of it, oldest first; the newest and the unread ones open, the rest
 // folded to one line. HTML mail is cleaned (no scripts, forms or frames) and shown in a sandboxed frame;
 // images from the web stay hidden until asked for, so senders cannot track opening.
+import { useEscape } from '../escape'
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import DOMPurify from 'dompurify'
 import type { Account, Address, Invite, InviteAnswer, MessageFull, MessageRow, SecurityWarning, Settings } from '../../shared/api'
@@ -228,8 +229,8 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
       { id: 'forward', label: t.fl_forward },
       { id: 'all', label: t.fl_allFrom },
     ])
-    if (id === 'open') window.roarmail.openAttachment(a.id)
-    else if (id === 'save') window.roarmail.saveAttachment(a.id).then((p) => { if (p) toast(`${t.savedTo} ${p.split(/[\\/]/).slice(-2, -1)[0] || ''}`) })
+    if (id === 'open') window.roarmail.openAttachment(a.id).catch((e) => toast(clean(e)))
+    else if (id === 'save') window.roarmail.saveAttachment(a.id).then((p) => { if (p) toast(`${t.savedTo} ${p.split(/[\\/]/).slice(-2, -1)[0] || ''}`) }).catch((e) => toast(clean(e)))
     else if (id === 'name') navigator.clipboard.writeText(a.filename)
     else if (id === 'forward') onCompose('forward', m)
     else if (id === 'all') onContact?.(m.fromEmail)
@@ -305,12 +306,12 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
           {m.attachments.map((a) => (
             <div className="att" key={a.id} onContextMenu={(e) => fileMenu(e, a)}>
               <Icon name="clip" size={16} />
-              <button className="att-name" onClick={() => window.roarmail.openAttachment(a.id)} title={window.roarmail.platform === 'darwin' ? t.preview : t.open}>{a.filename}</button>
+              <button className="att-name" onClick={() => window.roarmail.openAttachment(a.id).catch((e) => window.dispatchEvent(new CustomEvent('roarmail-toast', { detail: clean(e) })))} title={window.roarmail.platform === 'darwin' ? t.preview : t.open}>{a.filename}</button>
               <span className="muted small">{size(a.size)}</span>
               <button className="tool small" title={t.mm_more} onClick={(e) => fileMenu(e, a)}><Icon name="more" size={16} /></button>
               <button className="tool small" title={t.save} onClick={() => window.roarmail.saveAttachment(a.id).then((p) => {
                 if (p && prefs.downloadsFolder) window.dispatchEvent(new CustomEvent('roarmail-toast', { detail: `${t.savedTo} ${p.split(/[\\/]/).slice(-2, -1)[0] || ''}` }))
-              })}><Icon name="download" size={16} /></button>
+              }).catch((e) => window.dispatchEvent(new CustomEvent('roarmail-toast', { detail: clean(e) })))}><Icon name="download" size={16} /></button>
             </div>
           ))}
         </div>
@@ -362,6 +363,9 @@ function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull; image
   const [height, setHeight] = useState(120)
   const [hover, setHover] = useState('')
   const [sheet, setSheet] = useState<{ url: string; host: string; warnings: LinkWarning[] } | null>(null)
+  useEscape(() => setSheet(null), !!sheet)
+  const sizer = useRef<ResizeObserver | null>(null)
+  useEffect(() => () => sizer.current?.disconnect(), [])
 
   const { html, blocked, trackers } = useMemo(() => {
     let blocked = false
@@ -425,7 +429,9 @@ function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull; image
       if (!doc) return
       const fit = () => setHeight(Math.max(60, doc.documentElement.scrollHeight))
       fit()
-      new ResizeObserver(fit).observe(doc.body)
+      sizer.current?.disconnect()
+      sizer.current = new ResizeObserver(fit)
+      sizer.current.observe(doc.body)
       doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', fit))
       // hovering a link shows where it really goes; a link that looks wrong asks first
       doc.addEventListener('mouseover', (e) => {
@@ -458,7 +464,7 @@ function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull; image
       {renderBanner(blocked)}
       {trackers > 0 && <div className="shield"><Icon name="shield" size={14} /> {trackers === 1 ? t.tracker1 : `${trackers} ${t.trackersN}`}</div>}
       <div className="body-wrap">
-        <iframe ref={frame} className="body" title="message" sandbox="allow-same-origin" srcDoc={html} style={{ height }} />
+        <iframe ref={frame} className="body" aria-label={t.message} sandbox="allow-same-origin" srcDoc={html} style={{ height }} />
         {hover && <div className="hover-url">{hover}</div>}
       </div>
       {sheet && (

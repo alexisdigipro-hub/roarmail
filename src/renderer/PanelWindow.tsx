@@ -25,7 +25,8 @@ export function PanelWindow({ kind, id }: { kind: PanelKind; id: string }) {
     const load = () => { api.accounts().then(setAccounts).catch(() => setAccounts([])); api.settings().then(setPrefs).catch(() => {}) }
     load()
     return api.on((e) => {
-      if (e.type === 'accounts') load()
+      // also once the app is unlocked: a first read that failed while it was locked left the window blank
+      if (e.type === 'accounts' || (e.type === 'lock' && !e.locked)) load()
       if (e.type === 'settings' && kind !== 'settings') api.settings().then((s) => { setPrefs(s); applyLook(s) }).catch(() => {})
       if (e.type === 'panelSeed') { setSeed(e.seed); setRound((n) => n + 1) }
     })

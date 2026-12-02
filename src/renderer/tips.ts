@@ -25,7 +25,11 @@ addEventListener('mouseover', (e) => {
   hide()
   if (!el) return
   const title = el.getAttribute('title')
-  if (title != null) { if (title) el.dataset.tip = title; el.removeAttribute('title') }
+  if (title != null) {
+    // the name stays for screen readers once the title has moved to the bubble (service, 2 Dec 2026)
+    if (title) { el.dataset.tip = title; if (!el.hasAttribute('aria-label') && !el.textContent?.trim()) el.setAttribute('aria-label', title) }
+    el.removeAttribute('title')
+  }
   if (!el.dataset.tip) return
   over = el
   timer = setTimeout(() => show(el), tip?.classList.contains('show') ? 0 : 320)

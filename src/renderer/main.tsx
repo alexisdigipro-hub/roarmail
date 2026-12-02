@@ -7,6 +7,7 @@ import '@fontsource/jost/700.css'
 import './styles.css'
 import './look.css'
 import App from './App'
+import { t } from './i18n'
 import { ComposeWindow } from './ComposeWindow'
 import type { PanelKind } from './PanelWindow'
 
@@ -29,8 +30,8 @@ class Guard extends Component<{ children: ReactNode }, { broke: string }> {
       <div className="boot" style={{ textAlign: 'center' }}>
         <div>
           <div className="empty-mark"><b>ROAR</b><i>MAIL</i></div>
-          <p style={{ margin: '14px 0 18px', opacity: 0.8 }}>Something went wrong on this screen. Your mail is safe.</p>
-          <button className="pill" onClick={again}>Load again</button>
+          <p style={{ margin: '14px 0 18px', opacity: 0.8 }}>{t.brokeScreen}</p>
+          <button className="pill" onClick={again}>{t.loadAgain}</button>
           <p style={{ marginTop: 16, fontSize: 11, opacity: 0.45 }}>{this.state.broke}</p>
         </div>
       </div>
