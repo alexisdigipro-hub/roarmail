@@ -175,7 +175,7 @@ type Cred = string | { accessToken: string }
  *  invoice‮fdp.exe as invoiceexe.pdf), no trailing dots or spaces (Windows drops them: invoice.exe. runs), no device names */
 export function safeName(name: string): string {
   let n = name.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[/\\:*?"<>|]/g, '_').replace(/[. ]+$/, '').trim()
-  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) n = '_' + n
+  if (/^(con|prn|aux|nul|conin\$|conout\$|com[\d¹²³]|lpt[\d¹²³])\s*(\.|$)/i.test(n)) n = '_' + n
   return n || 'attachment'
 }
 
@@ -1895,8 +1895,11 @@ export class MailService {
     const https = links.find((l) => /^https:/i.test(l))
     const mailto = links.find((l) => /^mailto:/i.test(l))
     const oneClick = /one-click/i.test(String(mail.headers.get('list-unsubscribe-post') || ''))
-    if (https && oneClick) {
-      const r = await net.fetch(https, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' })
+    // never to this computer or the local network: the address comes from the mail's own header (service, 2 Dec 2026)
+    let localHost = true
+    try { const h = new URL(https || '').hostname.toLowerCase(); localHost = !h.includes('.') || /^(localhost|\[|\d+\.\d+\.\d+\.\d+$)|\.(local|internal|lan|home)$/.test(h) } catch { /* not an address */ }
+    if (https && oneClick && !localHost) {
+      const r = await net.fetch(https, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' })
       if (r.ok) return 'done'
     }
     if (mailto) {
@@ -2761,7 +2764,7 @@ export class MailService {
       if (flagOk === false) this.syncLater(op.account_id, p.folderId)
     } catch (e) {
       const code = friendly(e)
-      if (!['seen', 'unseen', 'flag', 'unflag'].includes(kind)) mailProbe({ action: `desktop-${kind}-failed`, ok: false, err: String(code).slice(0, 300), n: p.uids.length, errs: { attempts: op.attempts } })
+      if (!['seen', 'unseen', 'flag', 'unflag'].includes(kind)) mailProbe({ action: `desktop-${kind}-failed`, ok: false, err: /^[a-z_-]{2,24}$|^The (mail server|folder) /.test(String(code)) ? String(code).slice(0, 120) : 'other', n: p.uids.length, errs: { attempts: op.attempts } })
       if (transient(code)) {
         // offline: try again later, the change stays visible here meanwhile
         this.db.prepare(`update operations set status = 'queued', attempts = attempts + 1, run_at = ?, last_error = ? where id = ?`)
