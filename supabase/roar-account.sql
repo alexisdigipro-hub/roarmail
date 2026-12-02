@@ -359,3 +359,20 @@ do $$ declare t text; begin
     execute format('create policy roar_mfa on public.%I as restrictive for all to authenticated using (public.roar_aal_ok()) with check (public.roar_aal_ok())', t);
   end loop;
 end $$;
+
+-- The owner of a project or of an event never changes (service, 2 Dec 2026): a member with the right to edit could
+-- write themselves into `owner` (the update policies pass for 'edit') and then delete it or shut the real owner out.
+-- Safe to run again.
+create or replace function public.roar_keep_owner() returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.owner is distinct from old.owner then new.owner := old.owner; end if;
+  return new;
+end $$;
+drop trigger if exists roar_projects_keep_owner on public.roar_projects;
+create trigger roar_projects_keep_owner before update on public.roar_projects for each row execute function public.roar_keep_owner();
+do $$ begin
+  if to_regclass('public.roar_calendar_events') is not null then
+    drop trigger if exists roar_calendar_events_keep_owner on public.roar_calendar_events;
+    create trigger roar_calendar_events_keep_owner before update on public.roar_calendar_events for each row execute function public.roar_keep_owner();
+  end if;
+end $$;

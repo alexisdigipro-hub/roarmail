@@ -532,7 +532,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
         </div>
         {(accounts.length > 1 || accounts.some((a) => a.aliases.length) || sigs.length > 0) && (
           <div className="field"><span>{t.from}</span>
-            <select value={`${accountId}|${identityId}`} onChange={(e) => {
+            <select aria-label={t.from} value={`${accountId}|${identityId}`} onChange={(e) => {
               const [a, i] = e.target.value.split('|')
               if (a !== accountId) { placeSignature(sigs, a); setSigId(accounts.find((x) => x.id === a)?.signatureId || '') }
               setAccountId(a); setIdentityId(i || ''); dirty.current = true
@@ -557,7 +557,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
           extra={!showCc && <button className="link small" onClick={() => setShowCc(true)}>{t.cc} / {t.bcc}</button>} />
         {showCc && <Recipients label={t.cc} field="cc" value={cc} onChange={setCc} onMove={moveChip} />}
         {showCc && <Recipients label={t.bcc} field="bcc" value={bcc} onChange={setBcc} onMove={moveChip} />}
-        <div className="field"><span>{t.subject}</span><input value={subject} onChange={(e) => setSubject(e.target.value)} />
+        <div className="field"><span>{t.subject}</span><input aria-label={t.subject} value={subject} onChange={(e) => setSubject(e.target.value)} />
           <select className={`priority ${priority}`} title={t.rm_priority} value={priority} onChange={(e) => { setPriority(e.target.value as Draft['priority']); dirty.current = true }}>
             <option value="normal">{t.pr_normal}</option><option value="high">! {t.pr_high}</option><option value="low">↓ {t.pr_low}</option>
           </select>
@@ -845,7 +845,7 @@ function Recipients({ label, field, value, onChange, onMove, autoFocus, extra }:
             {nameOf(c) || addrOf(c)}
           </button>
         ))}
-        <input ref={input} value={typing} autoFocus={autoFocus}
+        <input ref={input} aria-label={label} value={typing} autoFocus={autoFocus}
           onFocus={() => setFocus(true)}
           onChange={(e) => { const v = e.target.value; if (/[,;]$/.test(v) && v.slice(0, -1).trim()) onChange(join([...chips, v.slice(0, -1).trim()])); else onChange(join(chips, v)) }}
           onBlur={() => { setFocus(false); setTimeout(() => setHits([]), 150); if (isAddr(typing)) onChange(join([...chips, typing.trim()])) }}

@@ -16,11 +16,15 @@ jobs:
     defaults: { run: { working-directory: live } }
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      LIVE_KEY_SECRET: ${{ secrets.LIVE_KEY }}
     steps:
       - name: Hide the key
         working-directory: .
         run: |
+          # the repository secret LIVE_KEY is the right place for it (service, 2 Dec 2026): what is typed into the form
+          # stays in the run's record; the form's field still works for whoever has no secret set
           KEY=$(jq -r '.inputs.live_key // ""' "$GITHUB_EVENT_PATH")
+          [ -z "$KEY" ] && KEY="$LIVE_KEY_SECRET"
           [ -n "$KEY" ] && echo "::add-mask::$KEY"
           echo "LIVE_KEY_IN=$KEY" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
