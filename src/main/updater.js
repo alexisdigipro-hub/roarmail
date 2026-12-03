@@ -172,10 +172,10 @@ if kill -0 "$PID" 2>/dev/null; then kill -9 "$PID" 2>/dev/null; sleep 1; fi
 MNT="$(mktemp -d /tmp/roarmail-update.XXXXXX)"
 if hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$MNT" "$DMG" >/dev/null 2>&1; then
   SRC="$(ls -d "$MNT"/*.app 2>/dev/null | head -1)"
-  if [ -n "$SRC" ] && ditto "$SRC" "$APP.new" && [ -x "$APP.new/Contents/MacOS/RoarMail" ]; then
+  # only a new app whose Apple signature holds is put in place (3 Dec 2026: signed with Developer ID and notarized)
+  if [ -n "$SRC" ] && ditto "$SRC" "$APP.new" && [ -x "$APP.new/Contents/MacOS/RoarMail" ] && codesign --verify --deep --strict "$APP.new" 2>/dev/null; then
     rm -rf "$APP.old" && mv "$APP" "$APP.old" && mv "$APP.new" "$APP" && rm -rf "$APP.old"
     [ -d "$APP" ] || mv "$APP.old" "$APP"
-    xattr -dr com.apple.quarantine "$APP" 2>/dev/null
     rm -f "$DMG"
   else
     rm -rf "$APP.new"

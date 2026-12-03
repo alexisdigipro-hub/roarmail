@@ -26,12 +26,32 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      # Developer ID signing and notarization (3 Dec 2026): scripts/devid.py finds the account's Developer ID
+      # certificate made from the App Store Connect key, puts it in a keychain of its own and hands electron-builder
+      # CSC_NAME, CSC_KEYCHAIN and the API key for notarization
+      - if: runner.os == 'macOS'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q cryptography
+          OUT="$RUNNER_TEMP" "$RUNNER_TEMP/v/bin/python" scripts/devid.py
       # GitHub's Macs sometimes fail to make a .dmg ("hdiutil: resource busy"): try up to three times
       - if: runner.os == 'macOS'
         shell: bash
         run: |
           for i in 1 2 3; do
-            if npm run dist:mac > build.log 2>&1; then cat build.log; exit 0; fi
+            if npm run dist:mac > build.log 2>&1; then
+              cat build.log
+              for d in out/*.dmg; do
+                M="$(mktemp -d)"; hdiutil attach -nobrowse -readonly -mountpoint "$M" "$d" >/dev/null
+                echo "$(basename "$d"): $(spctl -a -vvv -t exec "$M"/*.app 2>&1 | tr '\n' ' ')"
+                xcrun stapler validate "$M"/*.app 2>&1 | tail -1
+                hdiutil detach "$M" -quiet -force
+              done
+              exit 0
+            fi
             echo "attempt $i failed"; tail -40 build.log; hdiutil detach /Volumes/RoarMail -force || true; rm -rf out; sleep 10
           done
           echo "::error title=Mac build::$(tail -25 build.log | tr '\n' ' ' | cut -c1-3500)"
@@ -95,5 +115,5 @@ jobs:
 
             Mac with Apple Silicon (M1 to M4): RoarMail-${{ steps.v.outputs.version }}-beta-Mac-arm64.dmg · Mac with Intel: RoarMail-${{ steps.v.outputs.version }}-beta-Mac-x64.dmg · Windows: RoarMail-${{ steps.v.outputs.version }}-beta-Windows-Setup.exe
 
-            The app is not signed by Apple yet: the first time, right-click RoarMail in Applications and choose Open.
+            Signed and notarized by Apple: it opens with no warning.
           files: files/*

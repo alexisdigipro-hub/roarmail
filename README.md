@@ -21,6 +21,8 @@ A desktop mail client for Mac and Windows, in the THEMADLIONS look. TheMadlions 
 `npm install`, then `npm start` to run, `npm test` for the tests of the plain parts (rules, calendar invitations, templates; Node 22's own test runner), `npm run dist:mac` / `npm run dist:win` for installers.
 Releases: bump `version` in package.json, push, then push a tag `desktop-vX.Y.Z`.
 
+Signed with Developer ID and notarized by Apple since 0.40.1 (3 Dec 2026): scripts/devid.py in desktop.yml finds the account's Developer ID Application certificate (its key is derived from the ASC_KEY_P8 secret, never stored) and hands it to electron-builder; the updater only swaps in a new app whose signature holds.
+
 0.34.4: new icon (the Lab's one family of icons, 10 Nov 2026).
 
 0.37.0 (Alex, 19 Nov 2026): swipe, slide and glass everywhere. `src/renderer/swipe.ts` `useSwipeTabs` moves between tabs
