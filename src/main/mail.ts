@@ -58,7 +58,7 @@ const UNDO_MS = 5e3
 
 /** every setting and its default; stored as text in the settings table */
 const SETTINGS: Settings = {
-  undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive',
+  undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive', composeIn: 'window',
   blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15,
   runAtLogin: false, appearance: 'system',
   theme: 'simba', accent: 'red', font: 'system', density: 'standard', radius: 12,
@@ -2839,7 +2839,7 @@ export class MailService {
       id, account_id: d.accountId,
       identity: d.identityId && this.db.prepare('select 1 from identities where id = ? and account_id = ?').get(d.identityId, d.accountId) ? d.identityId : null,
       reply: d.replyToMessageId && this.db.prepare('select 1 from messages where id = ?').get(d.replyToMessageId) ? d.replyToMessageId : null,
-      to: JSON.stringify({ to: d.to, inReplyTo: d.inReplyTo || null, references: d.references || null, text: d.text, priority: d.priority || null }),
+      to: JSON.stringify({ to: d.to, inReplyTo: d.inReplyTo || null, references: d.references || null, text: d.text, priority: d.priority || null, replyTo: d.replyTo || null }),
       cc: d.cc || '', bcc: d.bcc || '', subject: d.subject, html: d.html, atts: JSON.stringify(d.attachments || []),
       replaces: d.replacesMessageId || null, push, updated: now(),
     })
@@ -2849,7 +2849,7 @@ export class MailService {
     const meta = JSON.parse(r.to_json || '{}')
     return {
       id: r.id, accountId: r.account_id, identityId: r.identity_id || undefined, to: meta.to || '', cc: r.cc_json || '', bcc: r.bcc_json || '', subject: r.subject, html: r.html,
-      text: meta.text || '', priority: meta.priority || undefined, inReplyTo: meta.inReplyTo || undefined, references: meta.references || undefined,
+      text: meta.text || '', priority: meta.priority || undefined, replyTo: meta.replyTo || undefined, inReplyTo: meta.inReplyTo || undefined, references: meta.references || undefined,
       replyToMessageId: r.reply_to_message || undefined, replacesMessageId: r.replaces_message_id || undefined,
       attachments: JSON.parse(r.attachments_json || '[]'),
     }
@@ -2945,6 +2945,7 @@ export class MailService {
       html: d.html, text: d.text, messageId, date: new Date(),
       inReplyTo: d.inReplyTo || undefined, references: d.references || undefined,
       priority: d.priority === 'high' || d.priority === 'low' ? d.priority : undefined,
+      replyTo: d.replyTo || undefined,
       attachments: (d.attachments || []).filter((p) => fs.existsSync(p)).map((p) => ({ path: p, filename: path.basename(p) })),
       headers: { 'X-Mailer': `RoarMail ${app.getVersion()}` },
     })
@@ -3290,6 +3291,7 @@ export class MailService {
     if (!['auto', 'el', 'en'].includes(s.language)) s.language = 'auto'
     if (!['both', 'dock', 'menubar'].includes(s.dockMode)) s.dockMode = 'both'
     if (!['open', 'delay', 'never'].includes(s.markRead)) s.markRead = 'open'
+    if (!['window', 'pane'].includes(s.composeIn)) s.composeIn = 'window'
     // Privacy mode wins over the single switches
     if (s.privacyMode) { s.blockTrackers = true; s.stripTracking = true; s.senderPictures = false }
     s.previewLines = Math.max(0, Math.min(3, Math.round(s.previewLines)))

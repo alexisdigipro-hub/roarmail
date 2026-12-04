@@ -267,6 +267,8 @@ export interface Draft {
   identityId?: string
   /** the ! next to the subject: sent as the X-Priority / Importance headers */
   priority?: 'high' | 'normal' | 'low'
+  /** where answers go, when not the sender (the header-fields menu's Reply-To) */
+  replyTo?: string
   /** the server draft (a message in Drafts) this one replaces */
   replacesMessageId?: string
   attachments?: string[] // local file paths
@@ -280,6 +282,8 @@ export interface Signature { id: string; name: string; html: string }
 
 export interface Settings {
   undoSendSeconds: number; swipeLeft: SwipeAction; swipeRight: SwipeAction
+  /** where a new message opens (Alex, 4 Dec 2026): a window of its own, or the reading pane on the right */
+  composeIn: 'window' | 'pane'
   /** remove tracking pixels even when images are shown */
   blockTrackers: boolean
   /** take utm_ and similar tracking tags off links before opening them */

@@ -107,7 +107,8 @@ function openPanelWindow(kind: string, seed: unknown) {
   panelWins.set(kind, w)
   const page = pathToFileURL(SCREENS()).href
   w.loadURL(`${page}#panel=${kind}&id=${id}`).catch(() => {})
-  w.once('ready-to-show', () => w.show())
+  // it fades in as it opens (Alex, 4 Dec 2026: "animation when it comes and when it goes")
+  w.once('ready-to-show', () => { w.setOpacity(0); w.show(); fadeWin(w, 1, 170) })
   w.webContents.setWindowOpenHandler(({ url }) => { openSafe(url); return { action: 'deny' } })
   w.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !/^about:(srcdoc|blank)/.test(e.url)) e.preventDefault() })
   w.webContents.on('will-navigate', (e, url) => { if (url.split('#')[0] !== page) { e.preventDefault(); if (!url.startsWith('file:')) openSafe(url) } })
@@ -122,6 +123,19 @@ function openPanelWindow(kind: string, seed: unknown) {
     } catch { /* next time */ }
   })
   w.on('closed', () => { if (panelWins.get(kind) === w) panelWins.delete(kind); composeSeeds.delete(id) })
+}
+
+/** a window's opacity moved to `to` over `ms`, in small steps; then `done` (a closed window simply stops) */
+function fadeWin(w: BrowserWindow, to: number, ms: number, done?: () => void) {
+  const from = w.isDestroyed() ? to : w.getOpacity()
+  const t0 = Date.now()
+  const step = () => {
+    if (w.isDestroyed()) return
+    const k = Math.min(1, (Date.now() - t0) / ms)
+    w.setOpacity(from + (to - from) * (1 - Math.pow(1 - k, 3)))
+    if (k < 1) setTimeout(step, 16); else done?.()
+  }
+  step()
 }
 
 function openComposeWindow(seed: unknown) {
@@ -890,7 +904,7 @@ app.whenReady().then(() => {
   handle('mail:panelWindow', (_e, kind, seed) => { openPanelWindow(String(kind), seed) })
   // what a panel window asks of the main window: it comes forward and does it
   handle('mail:toMain', (_e, action) => { if (!win || win.isDestroyed()) createWindow(); win?.show(); win?.focus(); win?.webContents.send('mail:event', { type: 'panelAction', action }) })
-  handle('mail:composeClose', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w && w !== win) { (w as any).__allowClose?.(); w.close() } })
+  handle('mail:composeClose', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w && w !== win) { (w as any).__allowClose?.(); fadeWin(w, 0, 110, () => { if (!w.isDestroyed()) w.close() }) } })
   // what the message window did, told to the main window (its toasts: sent with Undo, draft saved)
   handle('mail:composeDone', (_e, done) => { win?.webContents.send('mail:event', { type: 'composeDone', outboxId: done?.outboxId || undefined, at: typeof done?.at === 'number' ? done.at : undefined, saved: !!done?.saved }) })
   handle('mail:pickFiles', async (e) => {

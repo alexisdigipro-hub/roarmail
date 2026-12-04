@@ -14,7 +14,7 @@ import { MovePicker } from './components/MovePicker'
 import type { Page } from './components/SettingsSheet'
 import { blankRule } from './components/Rules'
 import { TimePicker } from './components/TimePicker'
-import { ShareSheet, TaskSheet, WorkPanel } from './components/RoarMe'
+import { ShareSheet } from './components/RoarMe'
 import { short } from './when'
 import { Splitter, useWidths } from './components/Splitter'
 import { actionSound, playNewMail, setActionSounds } from './sounds'
@@ -55,6 +55,7 @@ export default function App() {
   const [projects, setProjects] = useState<RoarProject[]>([])
   const [rows, setRows] = useState<MessageRow[]>([])
   const [selected, setSelected] = useState<string[]>([])
+  const band = useRubberBand(selected, setSelected)
   const [anchor, setAnchor] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<MessageRow[] | null>(null)
@@ -71,7 +72,6 @@ export default function App() {
   const [snoozing, setSnoozing] = useState<string[] | null>(null)
   const [showScheduled, setShowScheduled] = useState(false)
   const [roar, setRoar] = useState<{ kind: 'share' | 'task'; m: MessageFull } | null>(null)
-  const [workOpen, setWorkOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
   const [contactsAt, setContactsAt] = useState<string | null>(null) // open on this address ('' = the list)
   const [filesOpen, setFilesOpen] = useState(false)
@@ -85,7 +85,7 @@ export default function App() {
   const toggleRail = () => setRailWide((v) => { try { localStorage.setItem('roarmail.railwide', v ? '0' : '1') } catch { /* this run only */ } return !v })
   const [toast, setToast] = useState<Toast | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
-  const [prefs, setPrefs] = useState<Settings>({ ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false })
+  const [prefs, setPrefs] = useState<Settings>({ ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false })
   const [locked, setLocked] = useState(false)
   const [syncing, setSyncing] = useState<Record<string, boolean>>({})
   const [update, setUpdate] = useState<{ status: string; version: string } | null>(null)
@@ -635,7 +635,7 @@ export default function App() {
   }, [settingsOpen, filesOpen, statsOpen, contactsAt])
   // on the desktop every new message opens in a window of its own (Alex, 3 Nov 2026); the web demo keeps it inside
   useEffect(() => {
-    if (!compose || !api.composeWindow) return
+    if (!compose || !api.composeWindow || prefs.composeIn === 'pane') return
     api.composeWindow(compose).catch(() => {})
     setCompose(null)
   }, [compose])
@@ -826,7 +826,6 @@ export default function App() {
         <div className="rail-tools">
           {/* the rail's tools as round buttons, smaller (Alex, 3 Nov 2026: "not a menu, the buttons as before") */}
           <button className={`acc tool-btn ${busy ? 'spin' : ''}`} title={t.refresh} onClick={() => api.refresh()}><Icon name="refresh" size={16} /></button>
-          <button className={`acc tool-btn ${workOpen ? 'on-tool' : ''}`} title={`${t.roarme} · ${t.rm_work}`} onClick={() => setWorkOpen((v) => !v)}><Icon name="tasks" size={16} /></button>
           <button className={`acc tool-btn ${contactsAt !== null ? 'on-tool' : ''}`} title={t.ct_title} onClick={() => setContactsAt('')}><Icon name="person" size={16} /></button>
           <button className={`acc tool-btn ${filesOpen ? 'on-tool' : ''}`} title={t.fi_title} onClick={() => setFilesOpen(true)}><Icon name="clip" size={16} /></button>
           <button className={`acc tool-btn ${statsOpen ? 'on-tool' : ''}`} title={t.st_title} onClick={() => setStatsOpen(true)}><Icon name="chart" size={16} /></button>
@@ -1048,7 +1047,8 @@ export default function App() {
           <span style={{ transform: `rotate(${pull * 3}deg)`, opacity: pulled && !pull ? 1 : Math.min(1, pull / PULL_AT) }}><Icon name="refresh" size={18} /></span>
         </div>
         {/* a new folder, account or filter brings its rows in again, one after another (RoarMe's stagger) */}
-        <div className="rows" key={listKey}>
+        <div className="rows" key={listKey} onMouseDown={band.start}>
+          {band.box && <div className="rbband" style={band.box} />}
           {list.map((r) => (
             <Row key={keyOf(r)} r={r} pic={accounts.find((a) => a.email.toLowerCase() === r.fromEmail)?.avatar || senderPic(r.fromEmail)} on={selected.includes(keyOf(r))}
               acc={scope.accountId === 'all' && prefs.accountColours ? accountOf(r.accountId) : undefined} prefs={prefs} multi={selected.length > 1} acts={rowActs} />
@@ -1090,6 +1090,9 @@ export default function App() {
             <button className="pill ghost" onClick={() => act(chosen, chosen.every((r) => r.flagged) ? 'unflag' : 'flag')}>{t.flag}</button>
           </div>
         </section>
+      ) : compose && prefs.composeIn === 'pane' ? (
+        <Composer pane key={JSON.stringify([compose.kind, compose.draft?.id, compose.source?.id])} seed={compose} accounts={accounts}
+          onClose={(saved) => { setCompose(null); if (saved) flash({ text: t.draftSaved, ms: 2600 }) }} onSent={sent} />
       ) : (
         <Viewer row={inDrafts ? null : current} accounts={accounts} prefs={prefs} way={navWay.current}
           onCompose={(kind, m) => openCompose(kind, m)}
@@ -1109,9 +1112,7 @@ export default function App() {
           onAct={(a) => { if (!current) return; if (a === 'move') openMove([current]); else if (a === 'snooze') openSnooze([current]); else act([current], a) }} />
       )}
 
-      {workOpen && <WorkPanel onClose={() => setWorkOpen(false)} />}
       {roar?.kind === 'share' && <ShareSheet message={roar.m} onClose={() => setRoar(null)} onDone={(text) => { setRoar(null); flash({ text, ms: 3000 }) }} />}
-      {roar?.kind === 'task' && <TaskSheet message={roar.m} onClose={() => setRoar(null)} onDone={(text) => { setRoar(null); flash({ text, ms: 3000 }) }} />}
       {update?.status === 'ready' && (
         <button className="update pill primary" onClick={() => api.update.install()}>{t.updateReady} {update.version} · {t.restart}</button>
       )}
@@ -1148,7 +1149,7 @@ export default function App() {
           }} />
       )}
       {snoozing && <TimePicker title={t.snoozeUntil} aside onClose={() => setSnoozing(null)} onPick={(at) => { const keys = snoozing; setSnoozing(null); doSnooze(keys, at) }} />}
-      {compose && <Composer seed={compose} accounts={accounts} onClose={(saved) => { setCompose(null); if (saved) flash({ text: t.draftSaved, ms: 2600 }) }} onSent={sent} />}
+      {compose && prefs.composeIn !== 'pane' && <Composer seed={compose} accounts={accounts} onClose={(saved) => { setCompose(null); if (saved) flash({ text: t.draftSaved, ms: 2600 }) }} onSent={sent} />}
       {toast && (
         <div className="toast">
           <span>{toast.text}</span>
@@ -1296,4 +1297,49 @@ function FolderSheet({ ask, onClose, onDone }: { ask: { kind: 'new' | 'sub' | 'r
       </div>
     </div>
   )
+}
+
+/** choosing mail with the mouse (Alex, 4 Dec 2026): press on the empty part of the list and drag; every mail the
+ * rectangle touches is chosen, Cmd / Ctrl / Shift keeps what was chosen before; near the edges the list scrolls */
+function useRubberBand(selected: string[], setSelected: (s: string[]) => void) {
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  const keep = useRef(selected); keep.current = selected
+  const start = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.swipe, button, a, input, .list-empty')) return
+    const el = e.currentTarget
+    const r0 = el.getBoundingClientRect()
+    const x0 = e.clientX - r0.left + el.scrollLeft, y0 = e.clientY - r0.top + el.scrollTop
+    const base = e.metaKey || e.ctrlKey || e.shiftKey ? keep.current : []
+    let lastY = e.clientY, lastX = e.clientX, moved = false, raf = 0
+    e.preventDefault()
+    const paint = () => {
+      const r = el.getBoundingClientRect()
+      const x1 = lastX - r.left + el.scrollLeft, y1 = Math.max(0, Math.min(el.scrollHeight, lastY - r.top + el.scrollTop))
+      const top = Math.min(y0, y1), bot = Math.max(y0, y1)
+      setBox({ left: Math.min(x0, x1), top, width: Math.abs(x1 - x0), height: bot - top })
+      const hit: string[] = []
+      el.querySelectorAll<HTMLElement>(':scope > .swipe[data-k]').forEach((row) => {
+        if (row.offsetTop < bot && row.offsetTop + row.offsetHeight > top) hit.push(row.dataset.k!)
+      })
+      setSelected([...base.filter((k) => !hit.includes(k)), ...hit])
+    }
+    const scroll = () => {
+      const r = el.getBoundingClientRect()
+      const d = lastY < r.top + 30 ? -12 : lastY > r.bottom - 30 ? 12 : 0
+      if (d) { el.scrollTop += d; paint() }
+      raf = requestAnimationFrame(scroll)
+    }
+    const move = (ev: globalThis.MouseEvent) => {
+      lastX = ev.clientX; lastY = ev.clientY
+      if (!moved && Math.abs(ev.clientY - e.clientY) + Math.abs(ev.clientX - e.clientX) < 4) return
+      if (!moved) { moved = true; raf = requestAnimationFrame(scroll) }
+      paint()
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up)
+      cancelAnimationFrame(raf); setBox(null)
+    }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
+  return { start, box }
 }

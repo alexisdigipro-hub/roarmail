@@ -1629,3 +1629,133 @@ select option { background: var(--panel-3); color: var(--text); }
 .wn-i b { font-weight: 600; }
 .wn-tag { margin-left: 6px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
 .wn-none { margin: 0; font-size: 13.5px; color: var(--muted); text-align: center; }
+
+/* =====================================================================
+   Where a new message opens (Alex, 4 Dec 2026). In the reading pane: it slides in from the left, where the list is,
+   and after Send (or closing) slides back out to the left. In a window of its own: it comes in and goes out with a soft
+   motion (the window itself fades too, src/main/index.ts). Only transform and opacity move; at once under Motion off,
+   power saving and Reduce motion. The entrance keeps no fill afterwards, so the glass inside still blurs.
+   ===================================================================== */
+.viewer.compose-pane { display: flex; overflow: hidden; animation: cp-in .42s cubic-bezier(.2, .9, .25, 1) backwards; }
+.viewer.compose-pane > .composer.pane { flex: 1; width: 100%; height: 100%; max-width: none; max-height: none; border-radius: inherit; background: none; box-shadow: none; animation: none; }
+.viewer.compose-pane.leaving { animation: cp-out .28s cubic-bezier(.5, 0, .75, .2) forwards; pointer-events: none; }
+@keyframes cp-in { from { opacity: 0; transform: translateX(-56px); } to { opacity: 1; transform: none; } }
+@keyframes cp-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-72px); } }
+.compose-win > .composer.windowed { animation: cw-in .34s cubic-bezier(.2, .9, .25, 1) backwards; }
+.compose-win.leaving > .composer.windowed { animation: cw-out .21s cubic-bezier(.5, 0, .75, .2) forwards; pointer-events: none; }
+@keyframes cw-in { from { opacity: 0; transform: translateY(14px) scale(.975); } to { opacity: 1; transform: none; } }
+@keyframes cw-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(10px) scale(.975); } }
+html:is([data-still], [data-lite]) :is(.viewer.compose-pane, .compose-win > .composer.windowed) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { :is(.viewer.compose-pane, .compose-win > .composer.windowed) { animation: none !important; } }
+
+/* =====================================================================
+   The writing window, fresher (Alex, 4 Dec 2026: "more minimal and gathered, the From / To / Cc / Bcc lines are far too
+   tall; refresh the layout, make it 2026"). Every theme: the header is a tight stack of slim lines, 34px each, the label
+   small and quiet, the field plain text on the line itself (no box, no ring), a hairline under each that takes the
+   accent while you write in it. Signature and priority are small quiet pills; Cc / Bcc a small pill. The format bar is
+   one slim capsule on one line that slides sideways if it must, its controls 26px. The foot is slimmer.
+   ===================================================================== */
+.composer .composer-head { padding: 10px 12px 6px 20px; }
+.composer .composer-head b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.composer .field { margin: 0 20px; padding: 0; min-height: 34px; gap: 8px; border-bottom: 1px solid color-mix(in srgb, var(--edge) 70%, transparent); transition: border-color .2s; }
+.composer .field:focus-within { border-bottom-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.composer .field > span { width: 52px; flex: none; font-size: 12px; color: var(--muted); letter-spacing: .01em; }
+html:root .sheet.composer .field > input, html:root .sheet.composer .field > select:not(.priority), html:root .sheet.composer .field .rchips input {
+  height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent; box-shadow: none !important; outline: 0; font-size: 13.5px; color: var(--text);
+}
+html:root .sheet.composer .field > select:not(.priority) { padding-right: 26px !important; background-position: right 4px center !important; }
+.composer .field .rchips { gap: 4px; padding: 4px 0; }
+.composer .field .rchip { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; }
+html:root .sheet.composer .field .sig-pick { gap: 6px; }
+html:root .sheet.composer .field .sig-pick > span { font-size: 11.5px; }
+html:root .sheet.composer .field :is(.sig-pick select, select.priority) {
+  height: 24px; min-height: 0; width: auto; max-width: 170px; padding-left: 10px; border: 0; border-radius: 999px;
+  background-color: var(--glass); box-shadow: none !important; font-size: 12px; background-position: right 9px center !important; padding-right: 24px !important;
+}
+html:root .sheet.composer .field select.priority.high { color: var(--accent-2); background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
+.composer .field.recip > .link { height: 24px; padding: 0 10px; border-radius: 999px; background: var(--glass); color: var(--muted); font-size: 12px; text-decoration: none; flex: none; }
+.composer .field.recip > .link:hover { color: var(--text); background: var(--glass-2); }
+html:root .sheet.composer .fmt-bar {
+  margin: 8px 20px 2px; padding: 3px; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; row-gap: 0;
+  border: 0; border-radius: 12px; background: var(--glass); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent);
+}
+html:root .sheet.composer .fmt-bar::-webkit-scrollbar { display: none; }
+html:root .sheet.composer .fmt-bar > * { flex: none; }
+html:root .sheet.composer .fmt-bar .fmt { min-width: 26px; height: 26px; padding: 0 5px; border-radius: 8px; font-size: 13px; }
+html:root .sheet.composer .fmt-bar select { height: 26px; border-radius: 8px; background-color: transparent; box-shadow: none !important; font-size: 12px; }
+html:root .sheet.composer .fmt-bar select:hover { background-color: var(--glass-2); }
+html:root .sheet.composer .fmt-bar .sep { height: 14px; margin: 0 3px; }
+html:root .sheet.composer .fmt-bar .swatch-pick { transform: scale(.86); }
+.composer .editor { padding: 14px 20px; }
+.composer .composer-foot { padding: 8px 12px 10px 16px; gap: 10px; border-top: 1px solid color-mix(in srgb, var(--edge) 70%, transparent); }
+html:root .sheet.composer .field .rchips { padding: 3px 0; }
+html:root .sheet.composer .field .rchips input { height: 26px; }
+html:root .sheet.composer .fmt-bar .swatch-pick { margin: 0 1px; transform: none; width: 22px; height: 22px; }
+.composer .field .rchip { display: inline-flex; align-items: center; line-height: 1; }
+html:root .sheet.composer .fmt-bar select:nth-of-type(n) { width: auto; max-width: 112px; }
+
+/* New Mail, A and C of the sample (Alex, 4 Dec 2026). C: the header-fields menu beside the paperclip; A: the + at the
+   end of To that opens the contacts. No new lines: the + sits inside To, the menu only shows or hides lines. */
+.fields-wrap { position: relative; display: inline-flex; }
+.composer .composer-tools .fields-btn { width: auto; padding: 0 6px; gap: 1px; display: inline-flex; flex-direction: row; align-items: center; }
+.composer .fields-btn .ic:last-child { opacity: .6; }
+.fields-menu { position: absolute; top: 40px; right: 0; z-index: 40; width: 210px; padding: 6px; display: flex; flex-direction: column; gap: 1px;
+  border-radius: 14px; background: var(--float); box-shadow: var(--shadow), inset 0 0 0 1px var(--edge-2); -webkit-app-region: no-drag;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); animation: rm-menu-in .26s var(--spring) both; transform-origin: top right; }
+.fields-menu button { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 9px; color: var(--text); font-size: 13px; text-align: left; }
+.fields-menu button:hover { background: var(--glass-2); }
+.fields-menu .fm-tick { width: 16px; display: inline-flex; color: var(--accent); }
+
+.cpick { position: static; display: inline-flex; flex: none; }
+.cpick-plus { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); background: transparent;
+  transition: transform .25s var(--spring), color .15s, background .15s; }
+.cpick-plus:hover { color: var(--text); background: var(--glass); }
+.cpick-plus.on { color: var(--accent); background: var(--glass); transform: rotate(45deg); }
+.cpick-pop { position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 40; width: 460px; max-width: calc(100vw - 40px); height: 340px; display: flex;
+  border-radius: 16px; background: var(--float); box-shadow: var(--shadow), inset 0 0 0 1px var(--edge-2); overflow: hidden; -webkit-app-region: no-drag;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); animation: rm-menu-in .26s var(--spring) both; transform-origin: top right; }
+.cpick-groups { width: 150px; flex: none; padding: 8px; display: flex; flex-direction: column; gap: 1px; border-right: 1px solid var(--edge); }
+.cpick-groups button { height: 30px; padding: 0 10px; border-radius: 9px; text-align: left; font-size: 13px; color: var(--muted); }
+.cpick-groups button:hover { color: var(--text); background: var(--glass); }
+.cpick-groups button.on { color: var(--text); background: var(--glass-2); font-weight: 600; }
+.cpick-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+html:root .cpick-main .cpick-q { flex: none; min-height: 0; margin: 8px 8px 4px; height: 32px !important; padding: 0 12px; border-radius: 999px; background: var(--glass); border: 0; box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; }
+.cpick-list { flex: 1; overflow: auto; padding: 0 8px 8px; }
+.cpick-letter { padding: 8px 10px 2px; font-size: 11px; font-weight: 600; color: var(--accent); }
+.cpick-row { width: 100%; display: flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border-radius: 9px; text-align: left; font-size: 13px; color: var(--text); }
+.cpick-row span { font-size: 11.5px; }
+.cpick-row:hover { background: var(--glass-2); }
+.cpick-none { padding: 16px 10px; }
+
+/* Settings at ease (Alex, 4 Dec 2026): the side list in groups with a small heading, a line under each page's title
+   saying what is on it */
+.set-side .set-gh { padding: 14px 12px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); opacity: .8; }
+.set-side .set-gh.blank { padding: 8px 0 0; margin: 8px 12px 4px; border-top: 1px solid var(--edge); }
+.set-side .set-list > .set-gh:first-child { padding-top: 4px; }
+.set-head { align-items: flex-start; }
+.set-titles { min-width: 0; }
+.set-intro { margin: 4px 0 2px; font-size: 13px; color: var(--muted); max-width: 520px; line-height: 1.45; }
+.set-intro:empty { display: none; }
+
+/* Windows of their own wear the main window's theme (Alex, 4 Dec 2026: "in many themes every window but the main one
+   is another colour"): the theme's backdrop shows, and what was one solid sheet stands on it as the main window's
+   columns do, the same glass, rim and corners */
+html:is(.panel-window, .compose-window) #root > .sheet-wrap, html.compose-window .compose-win { background: none !important; }
+html.panel-window #root > .sheet-wrap > .sheet { background: none !important; box-shadow: none !important; border: 0 !important; padding: var(--gap) !important; padding-top: 34px !important; }
+html.panel-window #root > .sheet-wrap > .sheet:not(.settings) > *, html.panel-window .sheet.settings > :is(.set-side, .set-page) {
+  border: 1px solid var(--edge); border-radius: var(--R); background: var(--panel); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+html.panel-window .sheet.settings { gap: var(--gap); }
+html.panel-window .sheet.settings > .set-side { background: var(--side); padding-top: 18px; }
+html.panel-window .sheet.settings .set-head { padding-top: 20px; }
+html.compose-window .composer.windowed { background: var(--panel) !important; border: 1px solid var(--edge); box-shadow: var(--shadow) !important;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+html[data-theme='liquid'].panel-window .sheet.settings > :is(.set-side, .set-page), html[data-theme='liquid'].panel-window #root > .sheet-wrap > .sheet:not(.settings) > *, html[data-theme='liquid'].compose-window .composer.windowed {
+  border-color: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 var(--lq-top), inset 0 -26px 46px -34px rgba(255, 255, 255, .16), 0 10px 28px rgba(0, 0, 0, .26) !important; }
+html[data-theme='liquid'][data-mode='light'].panel-window .sheet.settings > :is(.set-side, .set-page), html[data-theme='liquid'][data-mode='light'].panel-window #root > .sheet-wrap > .sheet:not(.settings) > *, html[data-theme='liquid'][data-mode='light'].compose-window .composer.windowed {
+  border-color: rgba(255, 255, 255, .9); box-shadow: inset 0 1px 0 #fff, inset 0 -26px 46px -34px rgba(255, 255, 255, .9), 0 10px 28px rgba(30, 50, 100, .12) !important; }
+
+/* choosing mail with the mouse: the rectangle while dragging over the list */
+.rows { position: relative; }
+.rbband { position: absolute; z-index: 5; pointer-events: none; border-radius: 8px; background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
