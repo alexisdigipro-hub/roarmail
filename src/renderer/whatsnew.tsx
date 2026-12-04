@@ -24,6 +24,8 @@ export const NEWS: Release[] = [
         { en: "Not spam: right-click a mail in Junk and it goes back to the Inbox, and that sender's mail arrives there from now on.", el: 'Δεν είναι ανεπιθύμητο: δεξί κλικ σε ένα mail στα Ανεπιθύμητα και γυρίζει στα Εισερχόμενα, και ό,τι στέλνει αυτός ο αποστολέας έρχεται πλέον εκεί.' },
         { en: 'Ten more fonts, all with Greek: Roboto, Open Sans, Noto Sans, Fira Sans, IBM Plex Sans, Ubuntu, Commissioner, Source Sans 3, Comfortaa and Noto Serif. Settings > Appearance > Fonts.', el: 'Δέκα ακόμα γραμματοσειρές, όλες με ελληνικά: Roboto, Open Sans, Noto Sans, Fira Sans, IBM Plex Sans, Ubuntu, Commissioner, Source Sans 3, Comfortaa και Noto Serif. Ρυθμίσεις > Εμφάνιση > Γραμματοσειρές.' },
         { en: 'Room inside every box: words no longer touch the edge of a field, and the arrows of the drop-downs sit further in.', el: 'Αέρας μέσα σε κάθε πλαίσιο: τα κείμενα δεν ακουμπούν πια την άκρη των πεδίων και τα βελάκια στα drop-down στέκονται πιο μέσα.' },
+        { en: 'A new message where you want it: in a window of its own, or in the reading pane on the right, where it slides in from the list and slides back out after Send. Settings > Mail > Sending > New message.', el: 'Το νέο μήνυμα όπου το θες: σε δικό του παράθυρο ή στο δεξί πλαίσιο, όπου μπαίνει γλιστρώντας από τη λίστα και φεύγει ξανά μετά το Send. Ρυθμίσεις > Mail > Αποστολή > Νέο μήνυμα.' },
+        { en: 'The window of a new message comes in and goes out with a soft motion.', el: 'Το παράθυρο του νέου μηνύματος ανοίγει και κλείνει με απαλή κίνηση.' },
         { en: 'Liquid: flatter buttons, one even colour with a fine rim.', el: 'Liquid: πιο flat κουμπιά, ένα καθαρό χρώμα με λεπτό περίγραμμα.' },
       ] },
       { where: 'mac', items: [

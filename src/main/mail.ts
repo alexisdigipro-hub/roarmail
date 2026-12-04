@@ -58,7 +58,7 @@ const UNDO_MS = 5e3
 
 /** every setting and its default; stored as text in the settings table */
 const SETTINGS: Settings = {
-  undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive',
+  undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive', composeIn: 'window',
   blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15,
   runAtLogin: false, appearance: 'system',
   theme: 'simba', accent: 'red', font: 'system', density: 'standard', radius: 12,
@@ -3290,6 +3290,7 @@ export class MailService {
     if (!['auto', 'el', 'en'].includes(s.language)) s.language = 'auto'
     if (!['both', 'dock', 'menubar'].includes(s.dockMode)) s.dockMode = 'both'
     if (!['open', 'delay', 'never'].includes(s.markRead)) s.markRead = 'open'
+    if (!['window', 'pane'].includes(s.composeIn)) s.composeIn = 'window'
     // Privacy mode wins over the single switches
     if (s.privacyMode) { s.blockTrackers = true; s.stripTracking = true; s.senderPictures = false }
     s.previewLines = Math.max(0, Math.min(3, Math.round(s.previewLines)))

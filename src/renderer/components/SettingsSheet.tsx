@@ -227,6 +227,9 @@ function Mail({ s, set }: { s: Settings; set: Set }) {
         {MAC && <Toggle label={t.g_linksBg} hint={t.g_linksBgHint} on={s.linksInBackground} set={(v) => set('linksInBackground', v)} />}
       </Group>
       <Group title={t.sec_sending}>
+        <Line label={t.g_composeIn}>
+          <Choice value={s.composeIn} onChange={(v) => set('composeIn', v)} options={[['window', t.g_composeWin], ['pane', t.g_composePane]]} />
+        </Line>
         <Line label={t.undoSend}>
           <Choice value={s.undoSendSeconds} onChange={(v) => set('undoSendSeconds', v)} options={[0, 5, 10, 20, 30].map((n) => [n, n ? `${n} ${t.seconds}` : t.off])} />
         </Line>

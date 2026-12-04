@@ -84,7 +84,7 @@ const rules: Rule[] = [{ id: 'r1', name: 'Film Gear Weekly', enabled: true, matc
 const templates: Template[] = [{ id: 'tp1', name: 'Call sheet', subject: '{project}: call sheet {date}', html: '<p>Hi {first},</p><p>the call sheet for {project} is attached. See you on set.</p>' }]
 
 const sigs: Signature[] = [{ id: 's1', name: 'THEMADLIONS', html: '<b>Alex Konstantinidis</b><br>THEMADLIONS · themadlions.com' }]
-let settings: Settings = { ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false }
+let settings: Settings = { ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false }
 // ?dark: the App Store's dark picture (.github/workflows/appstore.yml)
 if (typeof location !== 'undefined' && /[?&]dark\b/.test(location.search)) settings = { ...settings, appearance: 'dark' }
 const outbox: (OutboxItem & { draft: Draft })[] = []
@@ -234,7 +234,7 @@ export function createDemo(): MailApi & { update: any } {
         return { id: `all:${role}`, accountId: 'all', path: role, name: role, role, unread: fs.reduce((n, f) => n + f.unread, 0), total: fs.reduce((n, f) => n + f.total, 0), depth: 0 }
       })
     },
-    resetSettings: async () => { settings = { ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false } },
+    resetSettings: async () => { settings = { ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false } },
     clearCache: async () => 0,
     isDefaultMail: async () => false,
     makeDefaultMail: async () => false,

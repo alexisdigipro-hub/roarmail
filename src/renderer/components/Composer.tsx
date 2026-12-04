@@ -102,12 +102,22 @@ function prefill(seed: ComposeSeed, accounts: Account[]) {
     body: `${lead}<br><br><p>${header}</p><blockquote>${quoted}</blockquote>`, signed: false }
 }
 
-export function Composer({ seed, accounts, onClose, onSent, windowed = false }: {
+export function Composer({ seed, accounts, onClose, onSent, windowed = false, pane = false }: {
   seed: ComposeSeed; accounts: Account[]
   onClose: (saved: boolean) => void; onSent: (outboxId: string, at?: number) => void
   /** in a window of its own (3 Nov 2026): it fills the window, its top row moves the window, the system's close asks first */
   windowed?: boolean
+  /** in the reading pane on the right of the main window (Alex, 4 Dec 2026): slides in from the left, out to the left */
+  pane?: boolean
 }) {
+  // the way out (Alex, 4 Dec 2026: "animation when it comes and when it goes"): the writing window or pane plays its
+  // leaving motion first, then goes; at once under Motion off, power saving and Reduce motion
+  const [leaving, setLeaving] = useState(false)
+  const leave = (go: () => void) => {
+    const r = document.documentElement
+    if (!(pane || windowed) || r.hasAttribute('data-still') || r.hasAttribute('data-lite') || matchMedia('(prefers-reduced-motion: reduce)').matches) { go(); return }
+    setLeaving(true); setTimeout(go, pane ? 280 : 210)
+  }
   const init = useRef(prefill(seed, accounts)).current
   const [accountId, setAccountId] = useState(init.accountId)
   // an alias (Settings > Accounts): the draft's, or the one a replied-to message was sent to
@@ -455,7 +465,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
       await saving.current
       const left = await sendLinks()
       const id = await window.roarmail.send({ ...draft(), attachments: left }, { at, remindDays: remindDays || undefined })
-      onSent(id, at)
+      leave(() => onSent(id, at))
     } catch (e: any) {
       setError(roarError(e))
       setBusy(false)
@@ -478,9 +488,9 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
     closing.current = true
     try {
       await saving.current
-      if (choice === 'save') { await window.roarmail.saveDraft(draft(), true); onClose(true); return }
+      if (choice === 'save') { await window.roarmail.saveDraft(draft(), true); leave(() => onClose(true)); return }
       if (draftId.current) await window.roarmail.discardDraft(draftId.current)
-      onClose(false)
+      leave(() => onClose(false))
     } catch (e: any) {
       // it stays open and says why: the words are never lost quietly
       closing.current = false; setAsking(false); setError(roarError(e))
@@ -492,11 +502,11 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
     : seed.kind === 'draft' ? (thread && (thread as Draft).inReplyTo ? t.reply : t.compose) : t.reply
 
   return (
-    <div className={windowed ? 'compose-win' : 'sheet-wrap'} onKeyDown={(e) => {
+    <div className={`${pane ? 'viewer compose-pane' : windowed ? 'compose-win' : 'sheet-wrap'} ${leaving ? 'leaving' : ''}`} onKeyDown={(e) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send() }
       if (e.key === 'Escape') { e.preventDefault(); asking ? setAsking(false) : close() }
     }}>
-      <div className={`sheet composer ${paper ? 'paper' : ''} ${windowed ? 'windowed' : ''}`} style={windowed ? undefined : { width: box.w, height: box.h }} onInput={() => { dirty.current = true }}>
+      <div className={`sheet composer ${paper ? 'paper' : ''} ${windowed ? 'windowed' : ''} ${pane ? 'pane' : ''}`} style={windowed || pane ? undefined : { width: box.w, height: box.h }} onInput={() => { dirty.current = true }}>
         <div className="composer-head">
           <b>{title}</b>
           <span className="grow" />
@@ -778,7 +788,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false }: 
             </div>
           </div>
         )}
-        {!windowed && <div className="composer-resize" title={t.resizeWin} onPointerDown={resize} onDoubleClick={toggleBig} />}
+        {!windowed && !pane && <div className="composer-resize" title={t.resizeWin} onPointerDown={resize} onDoubleClick={toggleBig} />}
       </div>
     </div>
   )

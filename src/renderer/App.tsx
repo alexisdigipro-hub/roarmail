@@ -85,7 +85,7 @@ export default function App() {
   const toggleRail = () => setRailWide((v) => { try { localStorage.setItem('roarmail.railwide', v ? '0' : '1') } catch { /* this run only */ } return !v })
   const [toast, setToast] = useState<Toast | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
-  const [prefs, setPrefs] = useState<Settings>({ ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false })
+  const [prefs, setPrefs] = useState<Settings>({ ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false })
   const [locked, setLocked] = useState(false)
   const [syncing, setSyncing] = useState<Record<string, boolean>>({})
   const [update, setUpdate] = useState<{ status: string; version: string } | null>(null)
@@ -635,7 +635,7 @@ export default function App() {
   }, [settingsOpen, filesOpen, statsOpen, contactsAt])
   // on the desktop every new message opens in a window of its own (Alex, 3 Nov 2026); the web demo keeps it inside
   useEffect(() => {
-    if (!compose || !api.composeWindow) return
+    if (!compose || !api.composeWindow || prefs.composeIn === 'pane') return
     api.composeWindow(compose).catch(() => {})
     setCompose(null)
   }, [compose])
@@ -1090,6 +1090,9 @@ export default function App() {
             <button className="pill ghost" onClick={() => act(chosen, chosen.every((r) => r.flagged) ? 'unflag' : 'flag')}>{t.flag}</button>
           </div>
         </section>
+      ) : compose && prefs.composeIn === 'pane' ? (
+        <Composer pane key={JSON.stringify([compose.kind, compose.draft?.id, compose.source?.id])} seed={compose} accounts={accounts}
+          onClose={(saved) => { setCompose(null); if (saved) flash({ text: t.draftSaved, ms: 2600 }) }} onSent={sent} />
       ) : (
         <Viewer row={inDrafts ? null : current} accounts={accounts} prefs={prefs} way={navWay.current}
           onCompose={(kind, m) => openCompose(kind, m)}
@@ -1148,7 +1151,7 @@ export default function App() {
           }} />
       )}
       {snoozing && <TimePicker title={t.snoozeUntil} aside onClose={() => setSnoozing(null)} onPick={(at) => { const keys = snoozing; setSnoozing(null); doSnooze(keys, at) }} />}
-      {compose && <Composer seed={compose} accounts={accounts} onClose={(saved) => { setCompose(null); if (saved) flash({ text: t.draftSaved, ms: 2600 }) }} onSent={sent} />}
+      {compose && prefs.composeIn !== 'pane' && <Composer seed={compose} accounts={accounts} onClose={(saved) => { setCompose(null); if (saved) flash({ text: t.draftSaved, ms: 2600 }) }} onSent={sent} />}
       {toast && (
         <div className="toast">
           <span>{toast.text}</span>
