@@ -11,6 +11,27 @@ import '@fontsource/dm-sans/600.css'
 import '@fontsource/space-grotesk/400.css'
 import '@fontsource/space-grotesk/600.css'
 import '@fontsource/jetbrains-mono/400.css'
+// ten more, all with Greek (Alex, 4 Dec 2026); each file is fetched only when its font is worn
+import '@fontsource/roboto/400.css'
+import '@fontsource/roboto/600.css'
+import '@fontsource/open-sans/400.css'
+import '@fontsource/open-sans/600.css'
+import '@fontsource/noto-sans/400.css'
+import '@fontsource/noto-sans/600.css'
+import '@fontsource/fira-sans/400.css'
+import '@fontsource/fira-sans/600.css'
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/600.css'
+import '@fontsource/ubuntu/400.css'
+import '@fontsource/ubuntu/700.css'
+import '@fontsource/commissioner/400.css'
+import '@fontsource/commissioner/600.css'
+import '@fontsource/source-sans-3/400.css'
+import '@fontsource/source-sans-3/600.css'
+import '@fontsource/comfortaa/400.css'
+import '@fontsource/comfortaa/600.css'
+import '@fontsource/noto-serif/400.css'
+import '@fontsource/noto-serif/600.css'
 import type { Settings } from '../shared/api'
 
 export const LOOK_DEFAULTS = {
@@ -52,6 +73,16 @@ export const FONTS: [Settings['font'], string, string][] = [
   ['manrope', 'Manrope', "Manrope, -apple-system, 'Segoe UI', sans-serif"],
   ['dmsans', 'DM Sans', "'DM Sans', -apple-system, 'Segoe UI', sans-serif"],
   ['grotesk', 'Space Grotesk', "'Space Grotesk', -apple-system, 'Segoe UI', sans-serif"],
+  ['roboto', 'Roboto', "'Roboto', -apple-system, 'Segoe UI', sans-serif"],
+  ['opensans', 'Open Sans', "'Open Sans', -apple-system, 'Segoe UI', sans-serif"],
+  ['notosans', 'Noto Sans', "'Noto Sans', -apple-system, 'Segoe UI', sans-serif"],
+  ['fira', 'Fira Sans', "'Fira Sans', -apple-system, 'Segoe UI', sans-serif"],
+  ['plex', 'IBM Plex Sans', "'IBM Plex Sans', -apple-system, 'Segoe UI', sans-serif"],
+  ['ubuntu', 'Ubuntu', "'Ubuntu', -apple-system, 'Segoe UI', sans-serif"],
+  ['commissioner', 'Commissioner', "'Commissioner', -apple-system, 'Segoe UI', sans-serif"],
+  ['sourcesans', 'Source Sans 3', "'Source Sans 3', -apple-system, 'Segoe UI', sans-serif"],
+  ['comfortaa', 'Comfortaa', "'Comfortaa', -apple-system, 'Segoe UI', sans-serif"],
+  ['notoserif', 'Noto Serif', "'Noto Serif', Georgia, serif"],
   ['serif', 'Serif', "Georgia, 'Times New Roman', serif"],
   ['mono', 'Mono', "'JetBrains Mono', ui-monospace, Menlo, monospace"],
 ]
