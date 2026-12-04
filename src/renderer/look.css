@@ -1726,3 +1726,36 @@ html:root .cpick-main .cpick-q { flex: none; min-height: 0; margin: 8px 8px 4px;
 .cpick-row span { font-size: 11.5px; }
 .cpick-row:hover { background: var(--glass-2); }
 .cpick-none { padding: 16px 10px; }
+
+/* Settings at ease (Alex, 4 Dec 2026): the side list in groups with a small heading, a line under each page's title
+   saying what is on it */
+.set-side .set-gh { padding: 14px 12px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); opacity: .8; }
+.set-side .set-gh.blank { padding: 8px 0 0; margin: 8px 12px 4px; border-top: 1px solid var(--edge); }
+.set-side .set-list > .set-gh:first-child { padding-top: 4px; }
+.set-head { align-items: flex-start; }
+.set-titles { min-width: 0; }
+.set-intro { margin: 4px 0 2px; font-size: 13px; color: var(--muted); max-width: 520px; line-height: 1.45; }
+.set-intro:empty { display: none; }
+
+/* Windows of their own wear the main window's theme (Alex, 4 Dec 2026: "in many themes every window but the main one
+   is another colour"): the theme's backdrop shows, and what was one solid sheet stands on it as the main window's
+   columns do, the same glass, rim and corners */
+html:is(.panel-window, .compose-window) #root > .sheet-wrap, html.compose-window .compose-win { background: none !important; }
+html.panel-window #root > .sheet-wrap > .sheet { background: none !important; box-shadow: none !important; border: 0 !important; padding: var(--gap) !important; padding-top: 34px !important; }
+html.panel-window #root > .sheet-wrap > .sheet:not(.settings) > *, html.panel-window .sheet.settings > :is(.set-side, .set-page) {
+  border: 1px solid var(--edge); border-radius: var(--R); background: var(--panel); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+html.panel-window .sheet.settings { gap: var(--gap); }
+html.panel-window .sheet.settings > .set-side { background: var(--side); padding-top: 18px; }
+html.panel-window .sheet.settings .set-head { padding-top: 20px; }
+html.compose-window .composer.windowed { background: var(--panel) !important; border: 1px solid var(--edge); box-shadow: var(--shadow) !important;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+html[data-theme='liquid'].panel-window .sheet.settings > :is(.set-side, .set-page), html[data-theme='liquid'].panel-window #root > .sheet-wrap > .sheet:not(.settings) > *, html[data-theme='liquid'].compose-window .composer.windowed {
+  border-color: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 var(--lq-top), inset 0 -26px 46px -34px rgba(255, 255, 255, .16), 0 10px 28px rgba(0, 0, 0, .26) !important; }
+html[data-theme='liquid'][data-mode='light'].panel-window .sheet.settings > :is(.set-side, .set-page), html[data-theme='liquid'][data-mode='light'].panel-window #root > .sheet-wrap > .sheet:not(.settings) > *, html[data-theme='liquid'][data-mode='light'].compose-window .composer.windowed {
+  border-color: rgba(255, 255, 255, .9); box-shadow: inset 0 1px 0 #fff, inset 0 -26px 46px -34px rgba(255, 255, 255, .9), 0 10px 28px rgba(30, 50, 100, .12) !important; }
+
+/* choosing mail with the mouse: the rectangle while dragging over the list */
+.rows { position: relative; }
+.rbband { position: absolute; z-index: 5; pointer-events: none; border-radius: 8px; background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }

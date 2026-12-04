@@ -30,6 +30,9 @@ export const NEWS: Release[] = [
         { en: 'Header fields: the button beside the paperclip shows or hides Cc, Bcc, Reply-To and Priority, and remembers your choice.', el: 'Πεδία: το κουμπί δίπλα στον συνδετήρα δείχνει ή κρύβει Cc, Bcc, Reply-To και Προτεραιότητα, και θυμάται την επιλογή σου.' },
         { en: 'Reply, Reply All and Forward on every message of a conversation.', el: 'Reply, Reply All και Forward σε κάθε μήνυμα μιας συζήτησης.' },
         { en: 'The window of a new message comes in and goes out with a soft motion.', el: 'Το παράθυρο του νέου μηνύματος ανοίγει και κλείνει με απαλή κίνηση.' },
+        { en: 'Settings, easier: the pages in groups (You, Mail, App), a line under every title saying what is on it, and Notifications and Sending on pages of their own.', el: 'Ρυθμίσεις, πιο εύκολες: οι σελίδες σε ομάδες (Εσύ, Mail, Εφαρμογή), μια γραμμή κάτω από κάθε τίτλο που λέει τι έχει, και οι Ειδοποιήσεις και η Αποστολή σε δικές τους σελίδες.' },
+        { en: 'Every window in your theme: Settings, Contacts, Files, Statistics and a new message stand on the same background and glass as the main window.', el: 'Κάθε παράθυρο στο θέμα σου: οι Ρυθμίσεις, οι Επαφές, τα Αρχεία, τα Στατιστικά και το νέο μήνυμα έχουν το ίδιο φόντο και γυαλί με το κεντρικό παράθυρο.' },
+        { en: 'Choose with the mouse: press on the empty part of the list and drag over the mail you want.', el: 'Επιλογή με το ποντίκι: πάτα στο κενό της λίστας και σύρε πάνω από τα mail που θες.' },
         { en: 'Liquid: flatter buttons, one even colour with a fine rim.', el: 'Liquid: πιο flat κουμπιά, ένα καθαρό χρώμα με λεπτό περίγραμμα.' },
       ] },
       { where: 'mac', items: [

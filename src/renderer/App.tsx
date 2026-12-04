@@ -55,6 +55,7 @@ export default function App() {
   const [projects, setProjects] = useState<RoarProject[]>([])
   const [rows, setRows] = useState<MessageRow[]>([])
   const [selected, setSelected] = useState<string[]>([])
+  const band = useRubberBand(selected, setSelected)
   const [anchor, setAnchor] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<MessageRow[] | null>(null)
@@ -1046,7 +1047,8 @@ export default function App() {
           <span style={{ transform: `rotate(${pull * 3}deg)`, opacity: pulled && !pull ? 1 : Math.min(1, pull / PULL_AT) }}><Icon name="refresh" size={18} /></span>
         </div>
         {/* a new folder, account or filter brings its rows in again, one after another (RoarMe's stagger) */}
-        <div className="rows" key={listKey}>
+        <div className="rows" key={listKey} onMouseDown={band.start}>
+          {band.box && <div className="rbband" style={band.box} />}
           {list.map((r) => (
             <Row key={keyOf(r)} r={r} pic={accounts.find((a) => a.email.toLowerCase() === r.fromEmail)?.avatar || senderPic(r.fromEmail)} on={selected.includes(keyOf(r))}
               acc={scope.accountId === 'all' && prefs.accountColours ? accountOf(r.accountId) : undefined} prefs={prefs} multi={selected.length > 1} acts={rowActs} />
@@ -1295,4 +1297,49 @@ function FolderSheet({ ask, onClose, onDone }: { ask: { kind: 'new' | 'sub' | 'r
       </div>
     </div>
   )
+}
+
+/** choosing mail with the mouse (Alex, 4 Dec 2026): press on the empty part of the list and drag; every mail the
+ * rectangle touches is chosen, Cmd / Ctrl / Shift keeps what was chosen before; near the edges the list scrolls */
+function useRubberBand(selected: string[], setSelected: (s: string[]) => void) {
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  const keep = useRef(selected); keep.current = selected
+  const start = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.swipe, button, a, input, .list-empty')) return
+    const el = e.currentTarget
+    const r0 = el.getBoundingClientRect()
+    const x0 = e.clientX - r0.left + el.scrollLeft, y0 = e.clientY - r0.top + el.scrollTop
+    const base = e.metaKey || e.ctrlKey || e.shiftKey ? keep.current : []
+    let lastY = e.clientY, lastX = e.clientX, moved = false, raf = 0
+    e.preventDefault()
+    const paint = () => {
+      const r = el.getBoundingClientRect()
+      const x1 = lastX - r.left + el.scrollLeft, y1 = Math.max(0, Math.min(el.scrollHeight, lastY - r.top + el.scrollTop))
+      const top = Math.min(y0, y1), bot = Math.max(y0, y1)
+      setBox({ left: Math.min(x0, x1), top, width: Math.abs(x1 - x0), height: bot - top })
+      const hit: string[] = []
+      el.querySelectorAll<HTMLElement>(':scope > .swipe[data-k]').forEach((row) => {
+        if (row.offsetTop < bot && row.offsetTop + row.offsetHeight > top) hit.push(row.dataset.k!)
+      })
+      setSelected([...base.filter((k) => !hit.includes(k)), ...hit])
+    }
+    const scroll = () => {
+      const r = el.getBoundingClientRect()
+      const d = lastY < r.top + 30 ? -12 : lastY > r.bottom - 30 ? 12 : 0
+      if (d) { el.scrollTop += d; paint() }
+      raf = requestAnimationFrame(scroll)
+    }
+    const move = (ev: globalThis.MouseEvent) => {
+      lastX = ev.clientX; lastY = ev.clientY
+      if (!moved && Math.abs(ev.clientY - e.clientY) + Math.abs(ev.clientX - e.clientX) < 4) return
+      if (!moved) { moved = true; raf = requestAnimationFrame(scroll) }
+      paint()
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up)
+      cancelAnimationFrame(raf); setBox(null)
+    }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
+  return { start, box }
 }

@@ -21,13 +21,17 @@ const MAC = window.roarmail.platform === 'darwin'
 
 // Eight pages in one list (Alex, 29 Oct: "too many and a bit confusing, tidy them"; it was 17 in five groups).
 // Everything is still there: what belonged together now shares a page, and nothing shows in two places.
-export type Page = 'general' | 'roar' | 'mail' | 'writing' | 'rules' | 'look' | 'accounts' | 'privacy' | 'news' | 'about'
-const PAGES: [Page, string][] = [
-  // tidied (Alex, 3 Nov 2026: "fewer menus, organised"): Rules live under Mail, short names that fit the side list
-  ['general', 'gear'], ['roar', 'roar'], ['accounts', 'inbox'], ['mail', 'unread'], ['writing', 'compose'],
-  ['look', 'palette'], ['privacy', 'shield'], ['news', 'star'], ['about', 'info'],
+export type Page = 'general' | 'roar' | 'mail' | 'notify' | 'writing' | 'rules' | 'look' | 'accounts' | 'privacy' | 'news' | 'about'
+// in groups with a small heading each (Alex, 4 Dec 2026: "more at ease, so you understand what goes on, grouped right")
+const GROUPS: [Key | '', [Page, string][]][] = [
+  ['sg_you', [['accounts', 'inbox'], ['roar', 'roar']]],
+  ['sg_mail', [['mail', 'unread'], ['writing', 'compose'], ['notify', 'bell']]],
+  ['sg_app', [['look', 'palette'], ['privacy', 'shield'], ['general', 'gear']]],
+  ['', [['news', 'star'], ['about', 'info']]],
 ]
-const title = (p: Page) => t[`pg_${p}` as Key]
+const PAGES: [Page, string][] = GROUPS.flatMap(([, list]) => list)
+const NAME: Partial<Record<Page, Key>> = { mail: 'pg_reading', notify: 'sec_notifications' }
+const title = (p: Page) => t[NAME[p] || (`pg_${p}` as Key)] as string
 const title2 = (p: string) => t[`pg_${p}` as Key]
 
 type Set = <K extends keyof Settings>(k: K, v: Settings[K], e?: MouseEvent) => void
@@ -79,25 +83,29 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
         <nav className="set-side">
           <div className="set-brand"><b>ROAR</b><i>MAIL</i></div>
           <div className="set-list list-lens lens" ref={nav}>
-            {PAGES.map(([k, icon]) => (
-              <button key={k} className={`set-nav ${page === k ? 'on' : ''}`} onClick={() => setPage(k)}>
-                <Icon name={icon} size={16} />
-                <span className="grow ellipsis">{title(k)}</span>
-                <span className="set-val">{value(k)}</span>
-              </button>
-            ))}
+            {GROUPS.map(([h, list], gi) => [
+              <div key={`h${gi}`} className={`set-gh ${h ? '' : 'blank'}`}>{h ? t[h] as string : ''}</div>,
+              ...list.map(([k, icon]) => (
+                <button key={k} className={`set-nav ${page === k ? 'on' : ''}`} onClick={() => setPage(k)}>
+                  <Icon name={icon} size={16} />
+                  <span className="grow ellipsis">{title(k)}</span>
+                  <span className="set-val">{value(k)}</span>
+                </button>
+              )),
+            ])}
           </div>
         </nav>
         <section className="set-page" key={page} data-slide={pages.dir}>
           <div className="set-head">
-            <h2>{title(page)}</h2>
+            <div className="set-titles"><h2>{title(page)}</h2><p className="set-intro">{t[`pd_${page}` as Key] as string}</p></div>
             <button className="tool" onClick={onClose} title={t.done}><Icon name="close" /></button>
           </div>
           <div className="settings-body">
             {page === 'accounts' && <Accounts accounts={accounts} sigs={sigs} onAdd={onAddAccount} />}
-            {page === 'writing' && <Tabs tabs={[['signatures', title2('signatures')], ['templates', title2('templates')]]}>
-              {(k) => k === 'signatures' ? <Signatures sigs={sigs} reload={loadSigs} /> : <TemplatesPage />}
+            {page === 'writing' && prefs && <Tabs tabs={[['sending', t.sec_sending], ['signatures', title2('signatures')], ['templates', title2('templates')]]}>
+              {(k) => k === 'sending' ? <div className="stack"><Sending s={prefs} set={set} /></div> : k === 'signatures' ? <Signatures sigs={sigs} reload={loadSigs} /> : <TemplatesPage />}
             </Tabs>}
+            {prefs && page === 'notify' && <div className="stack"><Notify s={prefs} set={set} /></div>}
 
             {prefs && page === 'general' && <General s={prefs} set={set} />}
             {prefs && page === 'roar' && <RoarAccountPage s={prefs} set={set} />}
@@ -207,7 +215,6 @@ function General({ s, set }: { s: Settings; set: Set }) {
           }}>{t.pm_forgetBtn}</button>
         </Line>
       </Group>
-      <Notify s={s} set={set} />
       <Group title={t.mv_title} note={t.mv_note}><div className="set-row block"><MoveSetup /></div></Group>
     </div>
   )
@@ -226,15 +233,6 @@ function Mail({ s, set }: { s: Settings; set: Set }) {
         <Toggle label={t.ad_detect} hint={t.ad_detectHint} on={s.detectLinks} set={(v) => set('detectLinks', v)} />
         {MAC && <Toggle label={t.g_linksBg} hint={t.g_linksBgHint} on={s.linksInBackground} set={(v) => set('linksInBackground', v)} />}
       </Group>
-      <Group title={t.sec_sending}>
-        <Line label={t.g_composeIn}>
-          <Choice value={s.composeIn} onChange={(v) => set('composeIn', v)} options={[['window', t.g_composeWin], ['pane', t.g_composePane]]} />
-        </Line>
-        <Line label={t.undoSend}>
-          <Choice value={s.undoSendSeconds} onChange={(v) => set('undoSendSeconds', v)} options={[0, 5, 10, 20, 30].map((n) => [n, n ? `${n} ${t.seconds}` : t.off])} />
-        </Line>
-        <Toggle label={t.g_retry} hint={t.g_retryHint} on={s.retrySending} set={(v) => set('retrySending', v)} />
-      </Group>
       <Group title={t.sec_swipe} note={t.sec_swipeNote}>
         <Line label={t.swipeLeft}><Choice value={s.swipeLeft} onChange={(v) => set('swipeLeft', v)} options={swipes} /></Line>
         <Line label={t.swipeRight}><Choice value={s.swipeRight} onChange={(v) => set('swipeRight', v)} options={swipes} /></Line>
@@ -248,6 +246,21 @@ function Mail({ s, set }: { s: Settings; set: Set }) {
       </Group>
       <Search s={s} set={set} />
     </div>
+  )
+}
+
+/** Writing > Sending: where a new message opens, undo, retry */
+function Sending({ s, set }: { s: Settings; set: Set }) {
+  return (
+    <Group>
+        <Line label={t.g_composeIn}>
+          <Choice value={s.composeIn} onChange={(v) => set('composeIn', v)} options={[['window', t.g_composeWin], ['pane', t.g_composePane]]} />
+        </Line>
+        <Line label={t.undoSend}>
+          <Choice value={s.undoSendSeconds} onChange={(v) => set('undoSendSeconds', v)} options={[0, 5, 10, 20, 30].map((n) => [n, n ? `${n} ${t.seconds}` : t.off])} />
+        </Line>
+        <Toggle label={t.g_retry} hint={t.g_retryHint} on={s.retrySending} set={(v) => set('retrySending', v)} />
+      </Group>
   )
 }
 
