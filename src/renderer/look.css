@@ -1647,3 +1647,49 @@ select option { background: var(--panel-3); color: var(--text); }
 @keyframes cw-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(10px) scale(.975); } }
 html:is([data-still], [data-lite]) :is(.viewer.compose-pane, .compose-win > .composer.windowed) { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { :is(.viewer.compose-pane, .compose-win > .composer.windowed) { animation: none !important; } }
+
+/* =====================================================================
+   The writing window, fresher (Alex, 4 Dec 2026: "more minimal and gathered, the From / To / Cc / Bcc lines are far too
+   tall; refresh the layout, make it 2026"). Every theme: the header is a tight stack of slim lines, 34px each, the label
+   small and quiet, the field plain text on the line itself (no box, no ring), a hairline under each that takes the
+   accent while you write in it. Signature and priority are small quiet pills; Cc / Bcc a small pill. The format bar is
+   one slim capsule on one line that slides sideways if it must, its controls 26px. The foot is slimmer.
+   ===================================================================== */
+.composer .composer-head { padding: 10px 12px 6px 20px; }
+.composer .composer-head b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.composer .field { margin: 0 20px; padding: 0; min-height: 34px; gap: 8px; border-bottom: 1px solid color-mix(in srgb, var(--edge) 70%, transparent); transition: border-color .2s; }
+.composer .field:focus-within { border-bottom-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.composer .field > span { width: 52px; flex: none; font-size: 12px; color: var(--muted); letter-spacing: .01em; }
+html:root .sheet.composer .field > input, html:root .sheet.composer .field > select:not(.priority), html:root .sheet.composer .field .rchips input {
+  height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 0; background-color: transparent; box-shadow: none !important; outline: 0; font-size: 13.5px; color: var(--text);
+}
+html:root .sheet.composer .field > select:not(.priority) { padding-right: 26px !important; background-position: right 4px center !important; }
+.composer .field .rchips { gap: 4px; padding: 4px 0; }
+.composer .field .rchip { height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; }
+html:root .sheet.composer .field .sig-pick { gap: 6px; }
+html:root .sheet.composer .field .sig-pick > span { font-size: 11.5px; }
+html:root .sheet.composer .field :is(.sig-pick select, select.priority) {
+  height: 24px; min-height: 0; width: auto; max-width: 170px; padding-left: 10px; border: 0; border-radius: 999px;
+  background-color: var(--glass); box-shadow: none !important; font-size: 12px; background-position: right 9px center !important; padding-right: 24px !important;
+}
+html:root .sheet.composer .field select.priority.high { color: var(--accent-2); background-color: color-mix(in srgb, var(--accent) 12%, transparent); }
+.composer .field.recip > .link { height: 24px; padding: 0 10px; border-radius: 999px; background: var(--glass); color: var(--muted); font-size: 12px; text-decoration: none; flex: none; }
+.composer .field.recip > .link:hover { color: var(--text); background: var(--glass-2); }
+html:root .sheet.composer .fmt-bar {
+  margin: 8px 20px 2px; padding: 3px; gap: 2px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; row-gap: 0;
+  border: 0; border-radius: 12px; background: var(--glass); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent);
+}
+html:root .sheet.composer .fmt-bar::-webkit-scrollbar { display: none; }
+html:root .sheet.composer .fmt-bar > * { flex: none; }
+html:root .sheet.composer .fmt-bar .fmt { min-width: 26px; height: 26px; padding: 0 5px; border-radius: 8px; font-size: 13px; }
+html:root .sheet.composer .fmt-bar select { height: 26px; border-radius: 8px; background-color: transparent; box-shadow: none !important; font-size: 12px; }
+html:root .sheet.composer .fmt-bar select:hover { background-color: var(--glass-2); }
+html:root .sheet.composer .fmt-bar .sep { height: 14px; margin: 0 3px; }
+html:root .sheet.composer .fmt-bar .swatch-pick { transform: scale(.86); }
+.composer .editor { padding: 14px 20px; }
+.composer .composer-foot { padding: 8px 12px 10px 16px; gap: 10px; border-top: 1px solid color-mix(in srgb, var(--edge) 70%, transparent); }
+html:root .sheet.composer .field .rchips { padding: 3px 0; }
+html:root .sheet.composer .field .rchips input { height: 26px; }
+html:root .sheet.composer .fmt-bar .swatch-pick { margin: 0 1px; transform: none; width: 22px; height: 22px; }
+.composer .field .rchip { display: inline-flex; align-items: center; line-height: 1; }
+html:root .sheet.composer .fmt-bar select:nth-of-type(n) { width: auto; max-width: 112px; }
