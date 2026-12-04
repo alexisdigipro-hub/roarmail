@@ -11,7 +11,7 @@ export function page({ app, keep, error, email, mfa }) {
     : `<input name="email" type="email" autocomplete="username" placeholder="Email" value="${esc(email)}" required autofocus>
        <input name="password" type="password" autocomplete="current-password" placeholder="Password" required>`
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in · Roar for Claude</title>
+<title>Sign in · Roar for Claude</title><link rel="icon" href="/icon.svg">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -43,6 +43,8 @@ button:active{transform:scale(.98)}
 <div class="can"><b>Claude will be able to</b><ul>
 <li>read and search your mail in RoarMail (the accounts you have in RoarMe)</li>
 <li>write drafts, mark, star and move mail. It never sends: you send the drafts yourself</li>
+<li>read and search your RoarMe chats, and write replies into a chat's box. It never sends them</li>
+<li>read your PROjects and add or tick off their tasks</li>
 <li>see your RoarTransfer transfers and their downloads</li></ul></div>
 ${error ? `<p class="err">${esc(error)}</p>` : ''}
 ${hidden}${fields}

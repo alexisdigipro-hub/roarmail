@@ -7,11 +7,15 @@
 //  - MCP over Streamable HTTP at /mcp, answering plain JSON.
 import { seal, unseal, s256 } from './crypto.js'
 import { auth, as } from './supabase.js'
-import { TOOLS } from './tools.js'
+import { TOOLS as MAIL_TOOLS } from './tools.js'
+import { ROARME_TOOLS } from './tools-roarme.js'
+
+const TOOLS = [...MAIL_TOOLS, ...ROARME_TOOLS]
 import { page } from './page.js'
+import { ICON_SVG, ICON_180, ICON_64 } from './icon.js'
 
 const NAME = 'Roar'
-const VERSION = '1.0.0'
+const VERSION = '1.1.0'
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const CODE_TTL = 300 // seconds
 const REFRESH_TTL = 60 * 60 * 24 * 60 // a connection lasts 60 days of not being used
@@ -33,6 +37,11 @@ export default {
     const origin = url.origin
     const key = env.CONNECTOR_KEY
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+    // Roar's mark, for Claude's list of connectors and the browser's tab
+    const png = (b64) => new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*' } })
+    if (url.pathname === '/icon.svg') return new Response(ICON_SVG, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*' } })
+    if (url.pathname === '/apple-touch-icon.png' || url.pathname === '/icon.png') return png(ICON_180)
+    if (url.pathname === '/favicon.ico' || url.pathname === '/favicon.png') return png(ICON_64)
     if (!key) return j({ error: 'The connector is not set up yet.' }, 503)
 
     // ---- discovery ----------------------------------------------------------------------------------------------------
@@ -126,7 +135,7 @@ export default {
       const msg = await req.json().catch(() => null)
       if (!msg) return j({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400)
       const list = Array.isArray(msg) ? msg : [msg]
-      const out = (await Promise.all(list.map((m) => rpc(m, env, t)))).filter(Boolean)
+      const out = (await Promise.all(list.map((m) => rpc(m, env, t, origin)))).filter(Boolean)
       if (!out.length) return new Response(null, { status: 202, headers: cors })
       return j(Array.isArray(msg) ? out : out[0])
     }
@@ -157,7 +166,7 @@ const html = (body, status = 200) => new Response(body, {
   headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'" },
 })
 
-async function rpc(m, env, t) {
+async function rpc(m, env, t, origin) {
   const id = m?.id
   const ok = (result) => ({ jsonrpc: '2.0', id, result })
   const err = (code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
@@ -169,8 +178,10 @@ async function rpc(m, env, t) {
       return ok({
         protocolVersion: PROTOCOLS.includes(want) ? want : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: NAME, title: 'Roar', version: VERSION },
-        instructions: 'Roar reaches the signed-in person\'s Roar apps: RoarMail (their mail accounts in RoarMe) and RoarTransfer. Mail is never sent from here: mail_draft keeps a draft in the account\'s Drafts for the person to check and send. Find mail with mail_list first; mail_read, mail_move and mail_mark take the account, folder and uid it gives.',
+        serverInfo: { name: NAME, title: 'Roar', version: VERSION, websiteUrl: 'https://roarme.app/', icons: [
+          { src: `${origin}/icon.png`, mimeType: 'image/png', sizes: ['180x180'] },
+          { src: `${origin}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] }] },
+        instructions: 'Roar reaches the signed-in person\'s Roar apps. RoarMail: their mail accounts in RoarMe. RoarMe: their chats (chats_list, chat_read, chats_search) and PROjects (projects_list, project_read, project_task_add, project_task_update). RoarTransfer: their transfers. Nothing is ever sent from here: mail_draft keeps a mail in the account\'s Drafts and chat_draft puts words in a chat\'s writing box, for the person to check and send. Find things first with the list tools; the others take the ids they give.',
       })
     }
     case 'ping': return ok({})
@@ -193,8 +204,8 @@ async function rpc(m, env, t) {
 }
 
 function home(origin) {
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roar for Claude</title>
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roar for Claude</title><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0e12;color:#f2f2f5;font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:460px;padding:28px}h1{font-weight:300;letter-spacing:.14em;font-size:22px}h1 b{font-weight:700;color:#3aa7e8}code{display:block;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07);word-break:break-all}p{color:#b9bac3}</style>
-<main><h1>ROAR<b>CONNECT</b></h1><p>Roar for Claude: your RoarMail and RoarTransfer in Claude. In Claude: Settings &gt; Connectors &gt; Add custom connector, and give this address:</p><code>${origin}/mcp</code></main>`
+<main><h1>ROAR<b>CONNECT</b></h1><p>Roar for Claude: your RoarMail, RoarMe chats, PROjects and RoarTransfer in Claude. In Claude: Settings &gt; Connectors &gt; Add custom connector, and give this address:</p><code>${origin}/mcp</code></main>`
 }
