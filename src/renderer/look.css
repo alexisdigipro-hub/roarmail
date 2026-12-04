@@ -1581,3 +1581,24 @@ html[data-theme='liquid'] .acc.tool-btn:hover { background: var(--glass-2); }
 html[data-theme='liquid'] .switch i::after, html[data-theme='liquid'] .switch input:checked + i::after { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .22); }
 /* Liquid draws the writing window's fields as boxes, so their words keep 12px from the box's edge (Alex, 4 Dec 2026) */
 html[data-theme='liquid'] .sheet .field > input, html[data-theme='liquid'] .sheet .field > select:not(.priority), html[data-theme='liquid'] .sheet .rchips input { padding: 0 12px; }
+
+/* =====================================================================
+   Room inside every box (Alex, 4 Dec 2026: "the words not so near the edge; check them all", and "the arrows of the
+   drop-downs almost at the edge of the line, everywhere"). Words in a field start 12px in, at least 10px in the small
+   ones; every drop-down draws its own arrow 12px from its right edge, in the words' colour, with room before it.
+   ===================================================================== */
+.sheet .field > input, .sheet .field > select:not(.priority), .sheet .rchips input { padding-left: 12px; padding-right: 12px; }
+.fmt-bar select, .sheet .fmt-bar select, .sheet label.remind select { padding-left: 10px; }
+select {
+  -webkit-appearance: none; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2314181e' stroke-opacity='.62' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 12px center !important; background-size: 10px 6px !important;
+  padding-right: 32px !important; text-overflow: ellipsis;
+}
+html:not([data-mode='light']) select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ffffff' stroke-opacity='.7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+}
+.fmt-bar select, .sheet .fmt-bar select { background-position: right 9px center !important; padding-right: 24px !important; }
+select option { background: var(--panel-3); color: var(--text); }
+/* the lists of signatures and templates: each row's words 12px inside its pill (Alex, 4 Dec 2026) */
+.sig-list > .folder { padding-left: 12px; padding-right: 12px; }
