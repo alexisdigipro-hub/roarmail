@@ -8,11 +8,12 @@ import worker from '../src/index.js'
 const env = { CONNECTOR_KEY: 'test-key-123', SUPABASE_URL: 'https://sb.test', SUPABASE_KEY: 'pk' }
 const calls = []
 let mfa = false
+const A1 = `h.${Buffer.from(JSON.stringify({ sub: 'aaaaaaaa-0000-0000-0000-000000000001' })).toString('base64url')}.s`
 globalThis.fetch = async (u, o = {}) => {
   const url = String(u), body = o.body ? JSON.parse(o.body) : {}
   calls.push({ url, body, auth: o.headers?.Authorization })
   const r = (x, s = 200) => new Response(JSON.stringify(x), { status: s, headers: { 'Content-Type': 'application/json' } })
-  if (url.includes('grant_type=password')) return body.password === 'right' ? r({ access_token: 'A1', refresh_token: 'R1', expires_in: 3600, user: { email: body.email } }) : r({ msg: 'Invalid login' }, 400)
+  if (url.includes('grant_type=password')) return body.password === 'right' ? r({ access_token: A1, refresh_token: 'R1', expires_in: 3600, user: { email: body.email } }) : r({ msg: 'Invalid login' }, 400)
   if (url.includes('grant_type=refresh_token')) return body.refresh_token === 'R1' || body.refresh_token === 'R2' ? r({ access_token: 'A2', refresh_token: 'R2', expires_in: 3600 }) : r({}, 400)
   if (url.endsWith('/auth/v1/user')) return r({ factors: mfa ? [{ id: 'F1', status: 'verified', factor_type: 'totp' }] : [] })
   if (url.endsWith('/challenge')) return r({ id: 'C1' })
@@ -26,6 +27,22 @@ globalThis.fetch = async (u, o = {}) => {
     if (body.action === 'draft') return r({ ok: true, path: 'Drafts' })
     if (body.action === 'bulk') return r({ ok: true })
   }
+  if (url.endsWith('/rest/v1/rpc/roar_my_rooms')) return r([
+    { room_id: '11111111-1111-1111-1111-111111111111', kind: 'direct', title: null, members: ['aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002'], unread: 2, last_body: 'Friday?', last_user: 'bbbbbbbb-0000-0000-0000-000000000002', last_message_at: '2026-12-04T10:00:00Z' },
+    { room_id: '22222222-2222-2222-2222-222222222222', kind: 'group', title: 'Night Drive', project: true, members: ['aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002'], unread: 0, last_message_at: '2026-12-03T10:00:00Z' }])
+  if (url.includes('/rest/v1/roar_people')) return r([{ id: 'bbbbbbbb-0000-0000-0000-000000000002', username: 'maria', display_name: 'Maria K' }])
+  if (url.includes('/rest/v1/roar_contacts')) return r([])
+  if (url.includes('/rest/v1/roar_msg_hides')) return r([{ message_id: 'm-hidden' }])
+  if (url.includes('/rest/v1/roar_messages')) return r([
+    { id: 'm2', user_id: 'bbbbbbbb-0000-0000-0000-000000000002', body: 'Friday?', kind: 'text', created_at: '2026-12-04T10:00:00Z' },
+    { id: 'm-hidden', user_id: 'bbbbbbbb-0000-0000-0000-000000000002', body: 'gone', kind: 'text', created_at: '2026-12-04T09:30:00Z' },
+    { id: 'm1', user_id: 'aaaaaaaa-0000-0000-0000-000000000001', body: 'e2e1.abc.def', kind: 'text', created_at: '2026-12-04T09:00:00Z' }])
+  if (url.includes('/rest/v1/roar_drafts')) { if ((o.method || 'GET') === 'GET') return r([{ body: 'Earlier words' }]); return r([body]) }
+  if (url.includes('/rest/v1/roar_pro_projects')) {
+    if (o.method === 'PATCH') return r([body])
+    return r([{ room_id: '22222222-2222-2222-2222-222222222222', status: 'shoot', fields: [{ k: 'Artist / Client', v: 'Mira Vale' }, { k: 'Title', v: 'Night Drive' }], tasks: [{ id: 'tk1', t: 'Book the crane', s: 'todo' }], scouts: [{ name: 'Pier', st: 'confirmed' }], due: '2026-12-20' }])
+  }
+  if (url.endsWith('/functions/v1/roar-hub')) return r({ ok: true })
   if (url.endsWith('/rest/v1/rpc/roar_my_transfers')) return r([{ name: 'cut.mov', size: 1048576 * 300, created_at: '2026-12-01', expires: '2099-01-01', token: 'tok1', opens: 4, downloads: 2 }])
   return r({ error: 'not stubbed ' + url }, 500)
 }
@@ -71,7 +88,7 @@ res = await tok({ grant_type: 'authorization_code', code, code_verifier: verifie
 assert.equal(res.status, 200)
 const T = await res.json()
 assert.ok(T.access_token && T.refresh_token && T.expires_in > 3000)
-assert.ok(!T.access_token.includes('A1'), 'the RoarMe token is sealed, never shown')
+assert.ok(!T.access_token.includes(A1), 'the RoarMe token is sealed, never shown')
 
 // MCP
 const mcp = async (method, params, id = 1) => (await (await call('/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + T.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) })).json())
@@ -79,11 +96,11 @@ const init = await mcp('initialize', { protocolVersion: '2025-06-18', capabiliti
 assert.equal(init.result.serverInfo.name, 'Roar')
 assert.equal((await call('/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + T.access_token }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status, 202)
 const names = (await mcp('tools/list')).result.tools.map((t) => t.name)
-assert.deepEqual(names, ['mail_accounts', 'mail_folders', 'mail_list', 'mail_read', 'mail_draft', 'mail_mark', 'mail_move', 'transfers_list'])
+assert.deepEqual(names, ['mail_accounts', 'mail_folders', 'mail_list', 'mail_read', 'mail_draft', 'mail_mark', 'mail_move', 'transfers_list', 'chats_list', 'chat_read', 'chats_search', 'chat_draft', 'projects_list', 'project_read', 'project_task_add', 'project_task_update'])
 
 const accs = (await mcp('tools/call', { name: 'mail_accounts', arguments: {} })).result.structuredContent
 assert.equal(accs.accounts[0].inbox_unread, 3)
-assert.equal(calls.find((c) => c.url.endsWith('roarmail-cloud')).auth, 'Bearer A1', 'calls are made as the person')
+assert.equal(calls.find((c) => c.url.endsWith('roarmail-cloud')).auth, `Bearer ${A1}`, 'calls are made as the person')
 
 const list = (await mcp('tools/call', { name: 'mail_list', arguments: { unread_only: true } })).result.structuredContent
 assert.equal(list.mail[0].uid, 7)
@@ -109,6 +126,30 @@ assert.equal(tr.transfers[0].size_mb, 300)
 
 const bad = (await mcp('tools/call', { name: 'mail_read', arguments: { uid: 7, account: 'nobody@x.com' } })).result
 assert.equal(bad.isError, true)
+
+// RoarMe and PROjects
+const chats = (await mcp('tools/call', { name: 'chats_list', arguments: {} })).result.structuredContent
+assert.equal(chats.chats[0].name, 'Maria K')
+assert.equal(chats.chats[1].project, true)
+const read2 = (await mcp('tools/call', { name: 'chat_read', arguments: { chat: '@maria' } })).result.structuredContent
+assert.deepEqual(read2.messages.map((m) => m.id), ['m1', 'm2'], 'oldest first, a message hidden for me left out')
+assert.match(read2.messages[0].text, /Encrypted/)
+const cd = (await mcp('tools/call', { name: 'chat_draft', arguments: { chat: 'Maria', text: 'Yes, Friday.' } })).result.structuredContent
+assert.equal(cd.sent, false)
+assert.equal(calls.filter((c) => c.url.includes('roar_drafts') && c.body.body).pop().body.body, 'Earlier words\n\nYes, Friday.')
+const pl = (await mcp('tools/call', { name: 'projects_list', arguments: {} })).result.structuredContent
+assert.equal(pl.projects[0].stage, 'Shooting')
+assert.equal(pl.projects[0].artist_or_client, 'Mira Vale')
+const pr = (await mcp('tools/call', { name: 'project_read', arguments: { project: 'night drive' } })).result.structuredContent
+assert.equal(pr.locations[0].status, 'Confirmed')
+await mcp('tools/call', { name: 'project_task_add', arguments: { project: 'Night Drive', task: 'Call the police for the permit', due: '2026-12-10', for: ['maria'] } })
+const added = calls.filter((c) => c.url.includes('roar_pro_projects') && c.body.tasks).pop().body.tasks
+assert.equal(added.length, 2)
+assert.deepEqual(added[1].who, ['bbbbbbbb-0000-0000-0000-000000000002'])
+const up = (await mcp('tools/call', { name: 'project_task_update', arguments: { project: 'Night Drive', task: 'crane', done: true } })).result.structuredContent
+assert.equal(up.task.status, 'Done')
+assert.ok(calls.some((c) => c.url.endsWith('roar-hub')), 'the hub hears it')
+assert.ok(!calls.some((c) => c.url.includes('roar_messages') && c.body && c.body.body), 'no chat message is ever written')
 
 // refresh
 res = await tok({ grant_type: 'refresh_token', refresh_token: T.refresh_token, client_id })

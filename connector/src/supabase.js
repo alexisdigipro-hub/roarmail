@@ -42,7 +42,21 @@ export function auth(env) {
 export function as(env, access) {
   const head = { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' }
   const fail = async (r) => { const j = await json(r); throw new Error(String(j.error || j.message || j.msg || `RoarMe answered ${r.status}`).slice(0, 300)) }
+  let me = ''
+  try { me = JSON.parse(atob(access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || '' } catch { /* a test token */ }
   return {
+    me,
+    /** a row written (or replaced on its key, upsert) */
+    async insert(table, row, upsert = false) {
+      const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}`, { method: 'POST', headers: { ...head, Prefer: `return=representation${upsert ? ',resolution=merge-duplicates' : ''}` }, body: JSON.stringify(row) })
+      if (!r.ok) await fail(r)
+      return json(r)
+    },
+    async patch(table, query, row) {
+      const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${query}`, { method: 'PATCH', headers: { ...head, Prefer: 'return=representation' }, body: JSON.stringify(row) })
+      if (!r.ok) await fail(r)
+      return json(r)
+    },
     async rpc(name, args = {}) {
       const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${name}`, { method: 'POST', headers: head, body: JSON.stringify(args) })
       if (!r.ok) await fail(r)
