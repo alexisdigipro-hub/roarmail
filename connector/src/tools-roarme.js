@@ -110,8 +110,8 @@ function whoIds(w, room, names) {
   }
   return out
 }
-const CHAT = { type: 'string', description: 'The chat: its name (a person\'s name or @username, a group\'s title) or its id from chats_list.' }
-const PROJECT = { type: 'string', description: 'The project: its group\'s name or id, as projects_list gives it.' }
+const CHAT = { type: 'string', description: 'The chat: its name (a person\'s name or @username, a group\'s title) or its id.' }
+const PROJECT = { type: 'string', description: 'The project: its group\'s name or id.' }
 
 export const ROARME_TOOLS = [
   {
@@ -302,7 +302,7 @@ export const ROARME_TOOLS = [
   {
     name: 'project_task_update',
     title: 'PROjects: change a task',
-    description: 'Changes one task of a PROject: done, its status, words, due date, priority or who it is for. Find the task by its id from project_read, or by its words.',
+    description: 'Changes one task of a PROject: done, its status, words, due date, priority or who it is for. The task is found by its id or by its words.',
     inputSchema: {
       type: 'object',
       required: ['project', 'task'],

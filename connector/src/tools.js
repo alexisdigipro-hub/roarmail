@@ -55,8 +55,8 @@ function mailbox(sb) {
 }
 
 const ACCOUNT = { type: 'string', description: 'The mail account: its email address (or id). May be left out when there is only one.' }
-const FOLDER = { type: 'string', description: 'inbox, sent, drafts, junk, trash, archive, or a folder\'s own path as mail_folders gives it. Default inbox.' }
-const UID = { type: 'integer', description: 'The mail\'s uid, as mail_list gives it.' }
+const FOLDER = { type: 'string', description: 'inbox, sent, drafts, junk, trash, archive, or a folder\'s own path. Default inbox.' }
+const UID = { type: 'integer', description: 'The mail\'s uid.' }
 
 export const TOOLS = [
   // ---- RoarMail ----------------------------------------------------------------------------------------------------
@@ -96,7 +96,7 @@ export const TOOLS = [
   {
     name: 'mail_list',
     title: 'RoarMail: list or search mail',
-    description: 'The newest mail of a folder, or a search in it: unread only, starred only, from someone, words in the mail, or one day. Without an account it looks in every account. Each mail comes with its account, folder and uid, which mail_read, mail_move and mail_mark take.',
+    description: 'The newest mail of a folder, or a search in it: unread only, starred only, from someone, words in the mail, or one day. Without an account it looks in every account. Each mail comes with its account, folder and uid.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -208,7 +208,7 @@ export const TOOLS = [
     description: 'Moves mail of one folder to another: archive, trash, junk, inbox or a folder\'s path. Several uids of the same folder go together. Trash keeps them, as in any mail app; nothing is deleted for good.',
     inputSchema: {
       type: 'object', required: ['uids', 'to'],
-      properties: { account: ACCOUNT, folder: FOLDER, uids: { type: 'array', items: { type: 'integer' }, description: 'The uids, as mail_list gives them.' }, to: { type: 'string', description: 'archive, trash, junk, inbox, or a folder\'s path.' } },
+      properties: { account: ACCOUNT, folder: FOLDER, uids: { type: 'array', items: { type: 'integer' }, description: 'The mails\' uids.' }, to: { type: 'string', description: 'archive, trash, junk, inbox, or a folder\'s path.' } },
     },
     annotations: { title: 'Move Mail', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async run(sb, a) {
