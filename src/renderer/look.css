@@ -1774,3 +1774,6 @@ html:root .sheet.composer .fmt-bar .fmt { min-width: 28px; height: 30px; padding
 html:root .sheet.composer .fmt-bar .fmt svg { width: 18px; height: 18px; }
 html:root .sheet.composer .fmt-bar select { height: 30px; font-size: 13px; }
 html:root .sheet.composer .fmt-bar .swatch-pick { width: 24px; height: 24px; }
+/* the tools at the top of a new message without a shadow, only their fine rim (Alex, 4 Dec 2026) */
+html:root .composer .composer-tools { box-shadow: inset 0 0 0 1px var(--edge) !important; }
+html:root .composer .composer-tools .tool.on-filter { box-shadow: none !important; }
