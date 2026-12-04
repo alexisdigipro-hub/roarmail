@@ -15,7 +15,7 @@ import { page } from './page.js'
 import { ICON_SVG, ICON_180, ICON_64 } from './icon.js'
 
 const NAME = 'Roar'
-const VERSION = '1.1.0'
+const VERSION = '1.1.1'
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const CODE_TTL = 300 // seconds
 const REFRESH_TTL = 60 * 60 * 24 * 60 // a connection lasts 60 days of not being used
