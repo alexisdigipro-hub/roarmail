@@ -204,8 +204,41 @@ async function rpc(m, env, t, origin) {
 }
 
 function home(origin) {
-  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roar for Claude</title><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0e12;color:#f2f2f5;font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:460px;padding:28px}h1{font-weight:300;letter-spacing:.14em;font-size:22px}h1 b{font-weight:700;color:#3aa7e8}code{display:block;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07);word-break:break-all}p{color:#b9bac3}</style>
-<main><h1>ROAR<b>CONNECT</b></h1><p>Roar for Claude: your RoarMail, RoarMe chats, PROjects and RoarTransfer in Claude. In Claude: Settings &gt; Connectors &gt; Add custom connector, and give this address:</p><code>${origin}/mcp</code></main>`
+  const ex = [
+    ['RoarMail', ['Which mails are still unread from today, and what do they want?', 'Write a reply to Maria saying Friday works. Leave it in my drafts.', 'Move the newsletters from this week to the archive.']],
+    ['RoarMe', ['What did Aris say about the shoot in the group?', 'Find the message where Nefeli sent the address.', 'Write Nefeli that we start at 7, in our chat, and I will send it.']],
+    ['PROjects', ['Where are we with Night Drive: stage, shoot day, open tasks?', 'Add a task: the police permit, due 15 December, for Aris.', 'Mark the crane booking as done.']],
+    ['RoarTransfer', ['Which of my transfers were downloaded this week?']],
+  ]
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roar for Claude</title><link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="description" content="Roar for Claude: your RoarMail, RoarMe chats, PROjects and RoarTransfer in Claude. Drafts only: nothing is ever sent for you.">
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f8;--card:#fff;--ink:#16171b;--soft:#5e606b;--line:rgba(0,0,0,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0e12;--card:#17181d;--ink:#f2f2f5;--soft:#a3a5b0;--line:rgba(255,255,255,.09)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:48px 20px 64px}
+.top{display:flex;align-items:center;gap:14px;justify-content:center}.top img{width:56px;height:56px;border-radius:14px}
+h1{margin:0;font-weight:300;letter-spacing:.14em;font-size:26px}h1 b{font-weight:700;color:#3aa7e8}
+.lead{text-align:center;color:var(--soft);max-width:560px;margin:14px auto 30px}
+h2{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:34px 0 10px;text-align:center}
+.card{background:var(--card);border-radius:22px;padding:18px 20px;box-shadow:0 1px 0 var(--line),0 10px 30px rgba(0,0,0,.05);margin:0 0 12px}
+.card h3{margin:0 0 6px;font-size:16px}.card ul{margin:0;padding-left:18px;color:var(--soft)}.card li{margin:3px 0}
+code{display:block;padding:12px 14px;border-radius:14px;background:var(--bg);word-break:break-all;font-size:14px;text-align:center}
+ol{padding-left:20px}ol li{margin:6px 0}.foot{text-align:center;color:var(--soft);font-size:14px;margin-top:36px}.foot a{color:#3aa7e8;text-decoration:none;font-weight:600}
+</style></head><body><main>
+<div class="top"><img src="/apple-touch-icon.png" alt=""><h1>ROAR<b>CONNECT</b></h1></div>
+<p class="lead">Roar for Claude brings your Roar apps into Claude: your mail in RoarMail, your RoarMe chats and PROjects, and your RoarTransfer transfers. Claude reads, searches and prepares. It never sends anything for you: replies wait as drafts until you send them yourself.</p>
+<h2>Add it to Claude</h2>
+<div class="card"><ol><li>In Claude, open Settings, then Connectors, and find <b>Roar</b> (or Add custom connector with the address below).</li><li>Press Connect and sign in with your Roar Account, the email and password of RoarMe (and your 6-digit code if you use two-step sign in).</li><li>Ask Claude about your mail, chats and projects.</li></ol><code>${origin}/mcp</code></div>
+<h2>What Claude can do</h2>
+<div class="card"><h3>RoarMail</h3><ul><li>List, search and read the mail of the accounts you have in RoarMe</li><li>Write drafts and replies into the account's Drafts folder, never sent</li><li>Mark read or starred, move to a folder, the archive, junk or trash</li></ul></div>
+<div class="card"><h3>RoarMe</h3><ul><li>List your chats, read them and search every message</li><li>Put a reply in a chat's writing box, for you to send. Encrypted Chat messages stay unreadable</li></ul></div>
+<div class="card"><h3>PROjects</h3><ul><li>Read a project: stage, shoot day, details, brief, tasks, locations, ordinos, files</li><li>Add tasks and change them (done, status, due date, priority, who it is for); a project tied to the TML Hub hears it too</li></ul></div>
+<div class="card"><h3>RoarTransfer</h3><ul><li>See your transfers, their links, opens and downloads</li></ul></div>
+<h2>Try asking</h2>
+${ex.map(([k, l]) => `<div class="card"><h3>${k}</h3><ul>${l.map((q) => `<li>“${q}”</li>`).join('')}</ul></div>`).join('')}
+<h2>Your data</h2>
+<div class="card"><ul><li>You sign in on this page, never in Claude. Your password stays with RoarMe.</li><li>Claude gets a key that works only as you, so it sees exactly what you see in the apps, nothing more. It lasts until you disconnect Roar in Claude, or 60 days unused.</li><li>Nothing is kept here: no mail, messages or passwords. Every answer comes straight from RoarMe when Claude asks.</li><li>Nothing is ever sent, posted or deleted for good on your behalf.</li></ul></div>
+<p class="foot"><a href="https://roarme.app/app/?legal=privacy">Privacy Policy</a> · <a href="https://roarme.app/app/?legal=terms">Terms</a> · <a href="https://roarme.app/">roarme.app</a><br>Help: in RoarMe, Settings › Customer Service<br>By THEMADLIONS</p>
+</main></body></html>`
 }

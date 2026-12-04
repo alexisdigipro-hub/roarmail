@@ -65,7 +65,7 @@ export const TOOLS = [
     title: 'RoarMail: accounts',
     description: 'The mail accounts the person has in RoarMail through RoarMe, with whether each one works and its unread count in the inbox.',
     inputSchema: { type: 'object', properties: {} },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb) {
       const box = mailbox(sb)
       const all = await box.list()
@@ -84,7 +84,7 @@ export const TOOLS = [
     title: 'RoarMail: folders',
     description: 'The folders of one mail account, with their role (inbox, sent, drafts, spam, trash, archive) and unread counts.',
     inputSchema: { type: 'object', properties: { account: ACCOUNT } },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const box = mailbox(sb)
       const acc = await box.account(a.account)
@@ -111,7 +111,7 @@ export const TOOLS = [
         page: { type: 'integer', minimum: 0, description: '0 for the newest, 1 for the ones before, and so on.' },
       },
     },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const box = mailbox(sb)
       const accs = a.account ? [await box.account(a.account)] : (await box.list()).filter((x) => x.status !== 'auth')
@@ -136,7 +136,7 @@ export const TOOLS = [
     title: 'RoarMail: read a mail',
     description: 'The whole of one mail: who, when, the text and the names of its files. Opening it does not mark it read unless mark_read is true.',
     inputSchema: { type: 'object', required: ['uid'], properties: { account: ACCOUNT, folder: FOLDER, uid: UID, mark_read: { type: 'boolean' } } },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const box = mailbox(sb)
       const acc = await box.account(a.account)
@@ -167,7 +167,7 @@ export const TOOLS = [
         reply_to: { type: 'object', properties: { folder: FOLDER, uid: UID, all: { type: 'boolean', description: 'Reply to everyone on it.' } }, required: ['uid'] },
       },
     },
-    annotations: { readOnlyHint: false, destructiveHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async run(sb, a) {
       const box = mailbox(sb)
       const acc = await box.account(a.account)
@@ -192,7 +192,7 @@ export const TOOLS = [
     title: 'RoarMail: read, unread, star',
     description: 'Marks a mail read or unread, starred or not.',
     inputSchema: { type: 'object', required: ['uid'], properties: { account: ACCOUNT, folder: FOLDER, uid: UID, read: { type: 'boolean' }, starred: { type: 'boolean' } } },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async run(sb, a) {
       const box = mailbox(sb)
       const acc = await box.account(a.account)
@@ -210,7 +210,7 @@ export const TOOLS = [
       type: 'object', required: ['uids', 'to'],
       properties: { account: ACCOUNT, folder: FOLDER, uids: { type: 'array', items: { type: 'integer' }, description: 'The uids, as mail_list gives them.' }, to: { type: 'string', description: 'archive, trash, junk, inbox, or a folder\'s path.' } },
     },
-    annotations: { readOnlyHint: false, destructiveHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async run(sb, a) {
       const box = mailbox(sb)
       const acc = await box.account(a.account)
@@ -235,7 +235,7 @@ export const TOOLS = [
         limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Default 50.' },
       },
     },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const rows = (await sb.rpc('roar_my_transfers')) || []
       const now = Date.now()

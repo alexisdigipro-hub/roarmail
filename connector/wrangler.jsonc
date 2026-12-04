@@ -4,6 +4,8 @@
   "main": "src/index.js",
   "compatibility_date": "2025-11-01",
   "workers_dev": true,
+  // its own address (roarme.app is on Cloudflare); the workers.dev one keeps working for connections made before
+  "routes": [{ "pattern": "connect.roarme.app", "custom_domain": true }],
   "vars": {
     "SUPABASE_URL": "https://bzmjhbnwhdwmncxkqkdl.supabase.co",
     "SUPABASE_KEY": "sb_publishable_7mQ3e0NH5lCmdoIKx2-FUA_EgCoXx9X"

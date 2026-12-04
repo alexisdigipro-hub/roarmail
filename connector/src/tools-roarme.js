@@ -128,7 +128,7 @@ export const ROARME_TOOLS = [
         limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Default 30.' },
       },
     },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const w = await world(sb)
       const q = fold(a.search)
@@ -160,7 +160,7 @@ export const ROARME_TOOLS = [
         since: { type: 'string', description: 'Only messages after this time (ISO).' },
       },
     },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const w = await world(sb)
       const r = pick(w, a.chat)
@@ -186,7 +186,7 @@ export const ROARME_TOOLS = [
       required: ['text'],
       properties: { text: { type: 'string' }, chat: CHAT, from: { type: 'string', description: 'Only what this person wrote (name or @username).' }, limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Default 30.' } },
     },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const w = await world(sb)
       const words = String(a.text || '').replace(/[*,()%]/g, ' ').trim()
@@ -207,6 +207,7 @@ export const ROARME_TOOLS = [
     title: 'RoarMe: write a reply (not sent)',
     description: 'Puts words in a chat\'s writing box in RoarMe as a draft, after anything already waiting there. It is never sent from here: the person opens the chat, reads it and sends it themselves.',
     inputSchema: { type: 'object', required: ['chat', 'text'], properties: { chat: CHAT, text: { type: 'string', description: 'The message, as the person would write it.' } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async run(sb, a) {
       const w = await world(sb)
       const r = pick(w, a.chat)
@@ -224,7 +225,7 @@ export const ROARME_TOOLS = [
     title: 'PROjects: list',
     description: 'The person\'s PROjects (groups made projects in RoarMe): stage, shoot day, artist or client, title, category and open tasks.',
     inputSchema: { type: 'object', properties: { include_delivered: { type: 'boolean', description: 'Default false.' } } },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const w = await world(sb)
       const mine = w.rooms.filter((r) => r.project)
@@ -249,7 +250,7 @@ export const ROARME_TOOLS = [
     title: 'PROjects: read a project',
     description: 'One PROject\'s workspace: stage, shoot day, details, brief, tasks (with their ids), locations, ordinos, songs, and the newest files and photos sent in its chats.',
     inputSchema: { type: 'object', required: ['project'], properties: { project: PROJECT } },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     async run(sb, a) {
       const w = await world(sb)
       const { room, p } = await project(sb, w, a.project)
@@ -284,6 +285,7 @@ export const ROARME_TOOLS = [
         subtasks: { type: 'array', items: { type: 'string' } },
       },
     },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async run(sb, a) {
       const w = await world(sb)
       const { room, p } = await project(sb, w, a.project)
@@ -315,6 +317,7 @@ export const ROARME_TOOLS = [
         for: { type: 'array', items: { type: 'string' } },
       },
     },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async run(sb, a) {
       const w = await world(sb)
       const { room, p } = await project(sb, w, a.project)
