@@ -49,6 +49,8 @@ Settings > General > Inboxes, off until turned on.
 
 ## App Store (Mac, TestFlight)
 
+**Not released (Alex, 4 Dec 2026):** version 0.38.1 was approved by App Review on 20 Nov 2026 but is never released. RoarMail on a computer is given only from the website (themadlions.com/lab/roarmail/, self-updating), as RoarMe for computers is. Do not release it or send new Mac App Store builds unless Alex asks.
+
 Since 0.36.0 RoarMail can also be built for the Mac App Store (Alex, 19 Nov 2026): `.github/workflows/appstore.yml`,
 run from the Actions tab, builds the sandboxed universal app (`npm run dist:mas`, `build.mas` in package.json,
 `build/entitlements.mas*.plist`), signs it and sends it to App Store Connect, where it shows in TestFlight.
