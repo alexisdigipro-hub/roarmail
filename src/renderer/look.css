@@ -1579,3 +1579,5 @@ html[data-theme='liquid'] .pill.primary:disabled { box-shadow: none; }
 html[data-theme='liquid'] .acc.tool-btn, html[data-theme='liquid'] .acc.add { background-image: none; }
 html[data-theme='liquid'] .acc.tool-btn:hover { background: var(--glass-2); }
 html[data-theme='liquid'] .switch i::after, html[data-theme='liquid'] .switch input:checked + i::after { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .22); }
+/* Liquid draws the writing window's fields as boxes, so their words keep 12px from the box's edge (Alex, 4 Dec 2026) */
+html[data-theme='liquid'] .sheet .field > input, html[data-theme='liquid'] .sheet .field > select:not(.priority), html[data-theme='liquid'] .sheet .rchips input { padding: 0 12px; }
