@@ -295,7 +295,7 @@ export interface Settings {
   theme: 'simba' | 'pumba' | 'liquid' | 'aura'
   /** a key of ACCENTS, or '' for the theme's own colour */
   accent: string
-  font: 'system' | 'inter' | 'manrope' | 'dmsans' | 'grotesk' | 'serif' | 'mono'
+  font: 'system' | 'inter' | 'manrope' | 'dmsans' | 'grotesk' | 'serif' | 'mono' | 'roboto' | 'opensans' | 'notosans' | 'fira' | 'plex' | 'ubuntu' | 'commissioner' | 'sourcesans' | 'comfortaa' | 'notoserif'
   density: 'relaxed' | 'standard' | 'tight'
   /** corner radius in px, 4 to 16 */
   radius: number
