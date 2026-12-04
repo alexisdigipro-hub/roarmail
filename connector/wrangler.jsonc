@@ -1,0 +1,12 @@
+{
+  // Roar for Claude: one MCP connector to the Roar apps (see src/index.js). Deployed by .github/workflows/connector.yml.
+  "name": "roar-connect",
+  "main": "src/index.js",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": true,
+  "vars": {
+    "SUPABASE_URL": "https://bzmjhbnwhdwmncxkqkdl.supabase.co",
+    "SUPABASE_KEY": "sb_publishable_7mQ3e0NH5lCmdoIKx2-FUA_EgCoXx9X"
+  },
+  "observability": { "enabled": true }
+}

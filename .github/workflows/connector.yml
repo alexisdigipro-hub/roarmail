@@ -1,0 +1,43 @@
+# Roar for Claude: the MCP connector to the Roar apps (connector/), on Cloudflare Workers. Run by hand, and on a push to
+# main that touches connector/. Needs the repository secret CLOUDFLARE_API_TOKEN (the same as RoarMail Live).
+# CONNECTOR_KEY, which seals the connector's codes and tokens, is made once here the first time and then left alone
+# (a new one would sign everyone out of the connector).
+name: Roar connector
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['connector/**', '.github/workflows/connector.yml']
+concurrency: { group: roar-connector, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: connector } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Test
+        run: node test/test.mjs
+      - run: npm install --no-audit --no-fund
+      - name: Deploy
+        run: npx wrangler deploy 2>&1 | tee deploy.log
+      - name: The sealing key, once
+        run: |
+          if npx wrangler secret list 2>/dev/null | grep -q CONNECTOR_KEY; then
+            echo "CONNECTOR_KEY is there"
+          else
+            KEY=$(openssl rand -base64 48 | tr -d '\n')
+            echo "::add-mask::$KEY"
+            printf '%s' "$KEY" | npx wrangler secret put CONNECTOR_KEY
+            echo "CONNECTOR_KEY made"
+          fi
+      - name: Check
+        run: |
+          URL=$(grep -o 'https://roar-connect[^ ]*workers.dev' deploy.log | head -1)
+          echo "Connector at: $URL/mcp"
+          sleep 6
+          curl -s -w " (%{http_code})\n" "$URL/health"
+          curl -s -o /dev/null -w "mcp without sign-in: %{http_code}\n" -X POST "$URL/mcp" -H 'Content-Type: application/json' -d '{}'

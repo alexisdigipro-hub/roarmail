@@ -1,0 +1,63 @@
+// RoarMe's Supabase, reached as the signed-in person: every read and write goes through the same row rules (RLS) and
+// the same Edge Functions as the apps, so the connector sees exactly what that person sees in them, nothing more.
+
+const json = async (r) => { try { return await r.json() } catch { return {} } }
+
+export function auth(env) {
+  const base = `${env.SUPABASE_URL}/auth/v1`
+  const head = { apikey: env.SUPABASE_KEY, 'Content-Type': 'application/json' }
+  return {
+    async password(email, password) {
+      const r = await fetch(`${base}/token?grant_type=password`, { method: 'POST', headers: head, body: JSON.stringify({ email, password }) })
+      const j = await json(r)
+      if (!r.ok) throw new Error(/confirm/i.test(j.msg || j.error_description || '') ? 'Confirm your email first.' : 'Wrong email or password.')
+      return j
+    },
+    async refresh(refresh_token) {
+      const r = await fetch(`${base}/token?grant_type=refresh_token`, { method: 'POST', headers: head, body: JSON.stringify({ refresh_token }) })
+      const j = await json(r)
+      if (!r.ok || !j.access_token) return null
+      return j
+    },
+    /** the verified two-step factors of a signed-in person (TOTP) */
+    async factors(access) {
+      const r = await fetch(`${base}/user`, { headers: { ...head, Authorization: `Bearer ${access}` } })
+      const j = await json(r)
+      return (j.factors || []).filter((f) => f.status === 'verified' && f.factor_type === 'totp')
+    },
+    /** the 6 digits of the authenticator app: a session at the second level (aal2) */
+    async verify(access, factorId, code) {
+      const h = { ...head, Authorization: `Bearer ${access}` }
+      const c = await json(await fetch(`${base}/factors/${factorId}/challenge`, { method: 'POST', headers: h, body: '{}' }))
+      if (!c.id) throw new Error('Could not ask for the code. Try again.')
+      const r = await fetch(`${base}/factors/${factorId}/verify`, { method: 'POST', headers: h, body: JSON.stringify({ challenge_id: c.id, code }) })
+      const j = await json(r)
+      if (!r.ok || !j.access_token) throw new Error('That code is not right.')
+      return j
+    },
+  }
+}
+
+/** calls as the person: rpc, table reads, Edge Functions */
+export function as(env, access) {
+  const head = { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' }
+  const fail = async (r) => { const j = await json(r); throw new Error(String(j.error || j.message || j.msg || `RoarMe answered ${r.status}`).slice(0, 300)) }
+  return {
+    async rpc(name, args = {}) {
+      const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${name}`, { method: 'POST', headers: head, body: JSON.stringify(args) })
+      if (!r.ok) await fail(r)
+      return json(r)
+    },
+    async select(table, query) {
+      const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${query}`, { headers: head })
+      if (!r.ok) await fail(r)
+      return json(r)
+    },
+    async fn(name, body) {
+      const r = await fetch(`${env.SUPABASE_URL}/functions/v1/${name}`, { method: 'POST', headers: head, body: JSON.stringify(body) })
+      const j = await json(r)
+      if (!r.ok || j.error) throw new Error(String(j.error === 'missing' ? 'That mail account is not in RoarMe. Send it to RoarMe from RoarMail first.' : j.error || `RoarMe answered ${r.status}`).slice(0, 300))
+      return j
+    },
+  }
+}

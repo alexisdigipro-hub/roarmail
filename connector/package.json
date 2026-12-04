@@ -1,0 +1,7 @@
+{
+  "name": "roar-connect",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy", "test": "node test/test.mjs" },
+  "devDependencies": { "wrangler": "^4.40.0" }
+}

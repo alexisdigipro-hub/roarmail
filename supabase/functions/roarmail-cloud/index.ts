@@ -278,6 +278,29 @@ async function sendMail(user: string, b: any) {
   return { ok: true, kept }
 }
 
+// a draft, kept in the account's Drafts folder and not sent (the Roar connector for Claude, 4 Dec 2026: "drafts for
+// sending"): the person reads it in their mail app and sends it themselves
+async function saveDraft(user: string, b: any) {
+  const account = str(b.account, 80)
+  const { cfg, cred, email } = await creds(user, account)
+  const to = addr(b.to), cc = addr(b.cc), bcc = addr(b.bcc)
+  const fromName = str(b.fromName, 200)
+  const msg: any = {
+    from: fromName ? { name: fromName, address: email } : email, to, cc, bcc, subject: str(b.subject, 900),
+    text: String(b.text || '').slice(0, 500000), html: b.html ? String(b.html).slice(0, 2e6) : undefined,
+    inReplyTo: str(b.inReplyTo, 900) || undefined, references: str(b.references, 4000) || undefined,
+  }
+  const raw: Uint8Array = await new Promise((ok, no) => new MailComposer(msg).compile().build((e: any, m: any) => e ? no(e) : ok(m)))
+  const c = client(cfg, cred)
+  try {
+    await c.connect()
+    const list = await foldersOf(c)
+    const path = str(b.drafts, 500) || list.find((f: any) => f.role === 'drafts')?.path || list.find((f: any) => /draft/i.test(f.path))?.path || 'Drafts'
+    await c.append(path, raw, ['\\Draft', '\\Seen'])
+    return { ok: true, account, path, from: email }
+  } finally { await close(c) }
+}
+
 /** Block Sender: the address (and the name) into RoarMail's own block list, which the computers take in, and the mail to Junk */
 const foldName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ς/g, 'σ').replace(/["'`«»“”‘’]/g, '').replace(/\s+/g, ' ').trim()
 // someone without RoarMail on a computer (no roarmail_sync row) keeps the blocks made in RoarMe in roarmail_cloud_blocks,
@@ -600,6 +623,11 @@ Deno.serve(async (req) => {
       return reply({ ok: true })
     }
     if (act === 'send') return reply(await sendMail(user, b))
+    if (act === 'draft') return reply(await saveDraft(user, b))
+    if (act === 'folders') {
+      const c = await open(user, str(b.account, 80))
+      try { return reply({ folders: await foldersOf(c) }) } finally { await close(c) }
+    }
     if (act === 'block') return reply(await blockSender(user, b))
     if (act === 'blockDomain') return reply(await blockDomain(user, b))
     if (act === 'unblock') return reply(await unblock(user, b))

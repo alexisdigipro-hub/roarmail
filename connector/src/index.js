@@ -1,0 +1,200 @@
+// Roar: one connector for Claude to every Roar app (Alex, 4 Dec 2026: "one connector that sees everything, for anyone
+// who connects it to their Claude"). A remote MCP server on Cloudflare Workers, no packages:
+//  - OAuth 2.1 with dynamic client registration and PKCE, the way Claude adds a custom connector; the person signs in
+//    with their Roar Account (RoarMe's Supabase, the same email and password, and the 6 digits when they use two steps).
+//  - Nothing is stored here: client ids, codes and tokens are sealed blobs (crypto.js) carrying the person's own
+//    RoarMe session, so every call is made as them and RoarMe's own rules decide what they may see.
+//  - MCP over Streamable HTTP at /mcp, answering plain JSON.
+import { seal, unseal, s256 } from './crypto.js'
+import { auth, as } from './supabase.js'
+import { TOOLS } from './tools.js'
+import { page } from './page.js'
+
+const NAME = 'Roar'
+const VERSION = '1.0.0'
+const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
+const CODE_TTL = 300 // seconds
+const REFRESH_TTL = 60 * 60 * 24 * 60 // a connection lasts 60 days of not being used
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, content-type, mcp-protocol-version, mcp-session-id',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
+}
+const j = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } })
+const oauthErr = (error, description, status = 400) => j({ error, error_description: description }, status)
+const now = () => Math.floor(Date.now() / 1000)
+const goodRedirect = (u) => { try { const x = new URL(u); return x.protocol === 'https:' || (x.protocol === 'http:' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(x.hostname)) } catch { return false } }
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url)
+    const origin = url.origin
+    const key = env.CONNECTOR_KEY
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+    if (!key) return j({ error: 'The connector is not set up yet.' }, 503)
+
+    // ---- discovery ----------------------------------------------------------------------------------------------------
+    if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) {
+      return j({ resource: `${origin}/mcp`, authorization_servers: [origin], bearer_methods_supported: ['header'], resource_name: NAME })
+    }
+    if (url.pathname.startsWith('/.well-known/oauth-authorization-server') || url.pathname.startsWith('/.well-known/openid-configuration')) {
+      return j({
+        issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, registration_endpoint: `${origin}/register`,
+        response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'],
+        token_endpoint_auth_methods_supported: ['none'], scopes_supported: ['roar'],
+      })
+    }
+
+    // ---- dynamic client registration: the client id carries its own redirect addresses, sealed -----------------------
+    if (url.pathname === '/register' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({}))
+      const uris = (Array.isArray(b.redirect_uris) ? b.redirect_uris : []).map(String).slice(0, 10)
+      if (!uris.length || !uris.every(goodRedirect)) return oauthErr('invalid_redirect_uri', 'Give https redirect addresses.')
+      const name = String(b.client_name || 'Claude').slice(0, 80)
+      const client_id = await seal(key, 'client', { u: uris, n: name })
+      return j({ client_id, client_name: name, redirect_uris: uris, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', client_id_issued_at: now() }, 201)
+    }
+
+    // ---- sign in with the Roar Account --------------------------------------------------------------------------------
+    if (url.pathname === '/authorize') {
+      const p = req.method === 'POST' ? Object.fromEntries(await req.formData()) : Object.fromEntries(url.searchParams)
+      const client = await unseal(key, 'client', p.client_id)
+      if (!client) return new Response('This connection was not set up right. Remove the connector in Claude and add it again.', { status: 400 })
+      if (!client.u.includes(p.redirect_uri)) return new Response('This return address is not the one the connector was set up with.', { status: 400 })
+      if (p.response_type && p.response_type !== 'code') return back(p, { error: 'unsupported_response_type' })
+      if (!p.code_challenge || (p.code_challenge_method && p.code_challenge_method !== 'S256')) return back(p, { error: 'invalid_request', error_description: 'PKCE (S256) is needed.' })
+      const keep = { client_id: p.client_id, redirect_uri: p.redirect_uri, state: p.state || '', code_challenge: p.code_challenge, code_challenge_method: 'S256', scope: p.scope || '', resource: p.resource || '' }
+      if (req.method === 'GET') return html(page({ app: client.n, keep }))
+      if (p.cancel) return back(p, { error: 'access_denied', error_description: 'The person said no.' })
+      const A = auth(env)
+      try {
+        let session
+        if (p.mfa) {
+          // the second step: the sealed first-step session comes back with the 6 digits
+          const half = await unseal(key, 'half', p.mfa)
+          if (!half || half.x < now()) throw new Error('That took too long. Sign in again.')
+          session = await A.verify(half.a, half.f, String(p.code || '').replace(/\D/g, ''))
+        } else {
+          session = await A.password(String(p.email || '').trim(), String(p.password || ''))
+          const f = await A.factors(session.access_token)
+          if (f.length) {
+            const half = await seal(key, 'half', { a: session.access_token, f: f[0].id, x: now() + 600 })
+            return html(page({ app: client.n, keep, mfa: half, email: p.email }))
+          }
+        }
+        const code = await seal(key, 'code', {
+          a: session.access_token, r: session.refresh_token, e: now() + Number(session.expires_in || 3600), c: p.client_id, u: p.redirect_uri,
+          p: p.code_challenge, x: now() + CODE_TTL, who: session.user?.email || p.email || '',
+        })
+        return back(p, { code })
+      } catch (e) {
+        return html(page({ app: client.n, keep, error: e.message, email: p.email, mfa: p.mfa }), 200)
+      }
+    }
+
+    // ---- tokens ---------------------------------------------------------------------------------------------------------
+    if (url.pathname === '/token' && req.method === 'POST') {
+      const p = Object.fromEntries(new URLSearchParams(await req.text()))
+      if (p.grant_type === 'authorization_code') {
+        const c = await unseal(key, 'code', p.code)
+        if (!c || c.x < now()) return oauthErr('invalid_grant', 'The code is not right or took too long.')
+        if (p.client_id && p.client_id !== c.c) return oauthErr('invalid_grant', 'Another client.')
+        if (p.redirect_uri && p.redirect_uri !== c.u) return oauthErr('invalid_grant', 'Another return address.')
+        if (!p.code_verifier || (await s256(p.code_verifier)) !== c.p) return oauthErr('invalid_grant', 'PKCE does not match.')
+        return j(await tokens(key, { a: c.a, r: c.r, e: c.e, c: c.c, who: c.who }))
+      }
+      if (p.grant_type === 'refresh_token') {
+        const r = await unseal(key, 'refresh', p.refresh_token)
+        if (!r || r.x < now()) return oauthErr('invalid_grant', 'Sign in again.')
+        const s = await auth(env).refresh(r.r)
+        if (!s) return oauthErr('invalid_grant', 'Sign in again.')
+        return j(await tokens(key, { a: s.access_token, r: s.refresh_token, e: now() + Number(s.expires_in || 3600), c: r.c, who: r.who }))
+      }
+      return oauthErr('unsupported_grant_type', 'authorization_code or refresh_token')
+    }
+
+    // ---- MCP ------------------------------------------------------------------------------------------------------------
+    if (url.pathname === '/mcp' || url.pathname === '/') {
+      if (req.method === 'GET' && url.pathname === '/') return html(home(origin))
+      if (req.method !== 'POST') return j({ error: 'POST JSON-RPC to /mcp' }, 405, { Allow: 'POST' })
+      const bearer = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
+      const t = bearer && await unseal(key, 'access', bearer)
+      const challenge = { 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"` }
+      if (!t || t.e < now() + 5) return j({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Sign in with your Roar Account.' } }, 401, challenge)
+      const msg = await req.json().catch(() => null)
+      if (!msg) return j({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400)
+      const list = Array.isArray(msg) ? msg : [msg]
+      const out = (await Promise.all(list.map((m) => rpc(m, env, t)))).filter(Boolean)
+      if (!out.length) return new Response(null, { status: 202, headers: cors })
+      return j(Array.isArray(msg) ? out : out[0])
+    }
+
+    if (url.pathname === '/health') return j({ ok: true, name: NAME, version: VERSION })
+    return j({ error: 'Not here' }, 404)
+  },
+}
+
+async function tokens(key, s) {
+  const life = Math.max(60, s.e - now())
+  return {
+    access_token: await seal(key, 'access', { a: s.a, e: s.e, who: s.who }),
+    token_type: 'Bearer', expires_in: life, scope: 'roar',
+    refresh_token: await seal(key, 'refresh', { r: s.r, c: s.c, who: s.who, x: now() + REFRESH_TTL }),
+  }
+}
+
+function back(p, params) {
+  const u = new URL(p.redirect_uri)
+  for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v)
+  if (p.state) u.searchParams.set('state', p.state)
+  return new Response(null, { status: 302, headers: { Location: u.toString(), 'Cache-Control': 'no-store' } })
+}
+
+const html = (body, status = 200) => new Response(body, {
+  status,
+  headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; form-action 'self' https: http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'" },
+})
+
+async function rpc(m, env, t) {
+  const id = m?.id
+  const ok = (result) => ({ jsonrpc: '2.0', id, result })
+  const err = (code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
+  if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return err(-32600, 'Invalid request')
+  if (id === undefined || id === null) return null // a notification (notifications/initialized and the like)
+  switch (m.method) {
+    case 'initialize': {
+      const want = m.params?.protocolVersion
+      return ok({
+        protocolVersion: PROTOCOLS.includes(want) ? want : PROTOCOLS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: NAME, title: 'Roar', version: VERSION },
+        instructions: 'Roar reaches the signed-in person\'s Roar apps: RoarMail (their mail accounts in RoarMe) and RoarTransfer. Mail is never sent from here: mail_draft keeps a draft in the account\'s Drafts for the person to check and send. Find mail with mail_list first; mail_read, mail_move and mail_mark take the account, folder and uid it gives.',
+      })
+    }
+    case 'ping': return ok({})
+    case 'tools/list':
+      return ok({ tools: TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })) })
+    case 'tools/call': {
+      const tool = TOOLS.find((x) => x.name === m.params?.name)
+      if (!tool) return err(-32602, `No tool ${m.params?.name}`)
+      try {
+        const result = await tool.run(as(env, t.a), m.params?.arguments || {})
+        return ok({ content: [{ type: 'text', text: JSON.stringify(result, null, 1) }], structuredContent: result })
+      } catch (e) {
+        return ok({ content: [{ type: 'text', text: String(e?.message || e) }], isError: true })
+      }
+    }
+    case 'resources/list': return ok({ resources: [] })
+    case 'prompts/list': return ok({ prompts: [] })
+    default: return err(-32601, `No method ${m.method}`)
+  }
+}
+
+function home(origin) {
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roar for Claude</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0e12;color:#f2f2f5;font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:460px;padding:28px}h1{font-weight:300;letter-spacing:.14em;font-size:22px}h1 b{font-weight:700;color:#3aa7e8}code{display:block;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.07);word-break:break-all}p{color:#b9bac3}</style>
+<main><h1>ROAR<b>CONNECT</b></h1><p>Roar for Claude: your RoarMail and RoarTransfer in Claude. In Claude: Settings &gt; Connectors &gt; Add custom connector, and give this address:</p><code>${origin}/mcp</code></main>`
+}
