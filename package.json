@@ -16,8 +16,7 @@
     "start": "npm run build && electron .",
     "postinstall": "electron-builder install-app-deps",
     "dist:mac": "npm run build && electron-builder --mac dmg --arm64 --publish never && electron-builder --mac dmg --x64 --publish never",
-    "dist:win": "npm run build && electron-builder --win --publish never",
-    "dist:mas": "npm run build && electron-builder --mac mas --universal --publish never"
+    "dist:win": "npm run build && electron-builder --win --publish never"
   },
   "dependencies": {
     "@fontsource/comfortaa": "^5.3.0",
@@ -120,19 +119,6 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "RoarMail"
-    },
-    "mas": {
-      "entitlements": "build/entitlements.mas.plist",
-      "entitlementsInherit": "build/entitlements.mas.inherit.plist",
-      "provisioningProfile": "build/embedded.provisionprofile",
-      "hardenedRuntime": false,
-      "type": "distribution",
-      "category": "public.app-category.productivity",
-      "artifactName": "RoarMail-${version}-AppStore.${ext}",
-      "extendInfo": {
-        "ITSAppUsesNonExemptEncryption": false
-      },
-      "x64ArchFiles": "**/node_modules/better-sqlite3/prebuilds/**"
     }
   }
 }

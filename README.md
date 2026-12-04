@@ -47,22 +47,9 @@ tells the window nothing; "the list changed" events go to the window at most eve
 (`content-visibility`); Settings, Files and Statistics load when first opened. Waiting for a reply is now a switch in
 Settings > General > Inboxes, off until turned on.
 
-## App Store (Mac, TestFlight)
+## App Store
 
-**Not released (Alex, 4 Dec 2026):** version 0.38.1 was approved by App Review on 20 Nov 2026 but is never released. RoarMail on a computer is given only from the website (themadlions.com/lab/roarmail/, self-updating), as RoarMe for computers is. Do not release it or send new Mac App Store builds unless Alex asks.
-
-Since 0.36.0 RoarMail can also be built for the Mac App Store (Alex, 19 Nov 2026): `.github/workflows/appstore.yml`,
-run from the Actions tab, builds the sandboxed universal app (`npm run dist:mas`, `build.mas` in package.json,
-`build/entitlements.mas*.plist`), signs it and sends it to App Store Connect, where it shows in TestFlight.
-`scripts/appstore.mjs` makes the certificates and the Mac App Store profile through the App Store Connect API for each
-run and takes the older ones away, so nothing is kept by hand. In the store copy (`process.mas`) the own updater is off
-(the App Store updates it) and Settings > About says so.
-
-What it needs, once, from the account holder (never in the repo):
-- an App Store Connect API key with the Admin role, as repository secrets `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8`
-  (the whole .p8 file);
-- the app in App Store Connect: Apps > + > New App > macOS, name RoarMail, bundle ID com.themadlions.roarmail (the first
-  run registers the bundle ID if it is missing).
+RoarMail is not on the Mac App Store (Alex, 4 Dec 2026: "take it out completely"). On a computer it is given only from the website (themadlions.com/lab/roarmail/), signed and self-updating. The Mac App Store build, its workflow and script were removed; the version Apple approved on 20 Nov 2026 was never released. The ASC_* secrets stay, for Developer ID signing in desktop.yml.
 
 ## Mail in RoarMe (0.39.0, 24 Nov 2026)
 
