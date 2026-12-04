@@ -1769,3 +1769,8 @@ html:root .sheet.composer .field .sig-pick select { padding-left: 15px; }
 html:root .composer .composer-head { padding-right: 20px; }
 html:root .composer .composer-foot { padding-left: 20px; padding-right: 20px; }
 html:root .composer .cpick { justify-content: flex-end; }
+/* the format bar's signs a little bigger (Alex, 4 Dec 2026) */
+html:root .sheet.composer .fmt-bar .fmt { min-width: 28px; height: 30px; padding: 0 4px; font-size: 15px; }
+html:root .sheet.composer .fmt-bar .fmt svg { width: 18px; height: 18px; }
+html:root .sheet.composer .fmt-bar select { height: 30px; font-size: 13px; }
+html:root .sheet.composer .fmt-bar .swatch-pick { width: 24px; height: 24px; }
