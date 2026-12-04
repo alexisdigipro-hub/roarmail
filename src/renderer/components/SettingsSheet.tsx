@@ -14,17 +14,18 @@ import { MoveSetup } from './MoveSetup'
 import { RoarMeAccount } from './RoarMe'
 import { RulesPage } from './Rules'
 import { TemplatesPage } from './Templates'
+import { NEWS, WhatsNewPage } from '../whatsnew'
 
 const COLORS = ['#d40000', '#ff8a00', '#2f9bff', '#33c27f', '#b04cff', '#ff4fa3', '#00b8b0', '#c9a227']
 const MAC = window.roarmail.platform === 'darwin'
 
 // Eight pages in one list (Alex, 29 Oct: "too many and a bit confusing, tidy them"; it was 17 in five groups).
 // Everything is still there: what belonged together now shares a page, and nothing shows in two places.
-export type Page = 'general' | 'roar' | 'mail' | 'writing' | 'rules' | 'look' | 'accounts' | 'privacy' | 'about'
+export type Page = 'general' | 'roar' | 'mail' | 'writing' | 'rules' | 'look' | 'accounts' | 'privacy' | 'news' | 'about'
 const PAGES: [Page, string][] = [
   // tidied (Alex, 3 Nov 2026: "fewer menus, organised"): Rules live under Mail, short names that fit the side list
   ['general', 'gear'], ['roar', 'roar'], ['accounts', 'inbox'], ['mail', 'unread'], ['writing', 'compose'],
-  ['look', 'palette'], ['privacy', 'shield'], ['about', 'info'],
+  ['look', 'palette'], ['privacy', 'shield'], ['news', 'star'], ['about', 'info'],
 ]
 const title = (p: Page) => t[`pg_${p}` as Key]
 const title2 = (p: string) => t[`pg_${p}` as Key]
@@ -66,6 +67,7 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
     if (p === 'accounts') return String(accounts.length)
     if (p === 'look') return prefs.theme === 'aura' ? 'Aura' : prefs.theme === 'liquid' ? 'Liquid' : prefs.theme === 'pumba' ? 'Pumba' : 'Simba'
     if (p === 'privacy') return prefs.privacyMode ? t.on : ''
+    if (p === 'news') return NEWS[0].id
     if (p === 'about') return upd?.status === 'ready' ? t.up_readyShort : upd?.current || ''
     return ''
   }
@@ -106,6 +108,7 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
               {(k) => k === 'theme' ? <Theme s={prefs} set={set} /> : k === 'list' ? <ListPage s={prefs} set={set} /> : <Fonts s={prefs} set={set} />}
             </Tabs>}
             {prefs && page === 'privacy' && <Privacy s={prefs} set={set} />}
+            {page === 'news' && <WhatsNewPage />}
             {prefs && page === 'about' && <About s={prefs} set={set} replace={replace} />}
           </div>
         </section>
