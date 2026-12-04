@@ -196,7 +196,11 @@ export function createDemo(): MailApi & { update: any } {
     pickAvatar: async () => false,
     pickImage: async () => null,
     exportSetup: async () => null,
-    contactList: async () => [],
+    contactList: async (q) => {
+      const all = new Map<string, any>()
+      for (const m of msgs) all.set(m.fromEmail, { email: m.fromEmail, name: m.fromName, phone: '', company: '', title: '', website: '', notes: '', groups: [], vip: false, blocked: false })
+      return [...all.values()].filter((c) => `${c.name} ${c.email}`.toLowerCase().includes((q || '').toLowerCase()))
+    },
     contactCard: async () => null,
     contactDomains: async () => [],
     files: async () => ({ files: [], counts: {} }),

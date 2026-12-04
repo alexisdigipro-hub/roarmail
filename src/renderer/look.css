@@ -1693,3 +1693,36 @@ html:root .sheet.composer .field .rchips input { height: 26px; }
 html:root .sheet.composer .fmt-bar .swatch-pick { margin: 0 1px; transform: none; width: 22px; height: 22px; }
 .composer .field .rchip { display: inline-flex; align-items: center; line-height: 1; }
 html:root .sheet.composer .fmt-bar select:nth-of-type(n) { width: auto; max-width: 112px; }
+
+/* New Mail, A and C of the sample (Alex, 4 Dec 2026). C: the header-fields menu beside the paperclip; A: the + at the
+   end of To that opens the contacts. No new lines: the + sits inside To, the menu only shows or hides lines. */
+.fields-wrap { position: relative; display: inline-flex; }
+.composer .composer-tools .fields-btn { width: auto; padding: 0 6px; gap: 1px; display: inline-flex; flex-direction: row; align-items: center; }
+.composer .fields-btn .ic:last-child { opacity: .6; }
+.fields-menu { position: absolute; top: 40px; right: 0; z-index: 40; width: 210px; padding: 6px; display: flex; flex-direction: column; gap: 1px;
+  border-radius: 14px; background: var(--float); box-shadow: var(--shadow), inset 0 0 0 1px var(--edge-2); -webkit-app-region: no-drag;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); animation: rm-menu-in .26s var(--spring) both; transform-origin: top right; }
+.fields-menu button { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 9px; color: var(--text); font-size: 13px; text-align: left; }
+.fields-menu button:hover { background: var(--glass-2); }
+.fields-menu .fm-tick { width: 16px; display: inline-flex; color: var(--accent); }
+
+.cpick { position: static; display: inline-flex; flex: none; }
+.cpick-plus { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); background: transparent;
+  transition: transform .25s var(--spring), color .15s, background .15s; }
+.cpick-plus:hover { color: var(--text); background: var(--glass); }
+.cpick-plus.on { color: var(--accent); background: var(--glass); transform: rotate(45deg); }
+.cpick-pop { position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 40; width: 460px; max-width: calc(100vw - 40px); height: 340px; display: flex;
+  border-radius: 16px; background: var(--float); box-shadow: var(--shadow), inset 0 0 0 1px var(--edge-2); overflow: hidden; -webkit-app-region: no-drag;
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); animation: rm-menu-in .26s var(--spring) both; transform-origin: top right; }
+.cpick-groups { width: 150px; flex: none; padding: 8px; display: flex; flex-direction: column; gap: 1px; border-right: 1px solid var(--edge); }
+.cpick-groups button { height: 30px; padding: 0 10px; border-radius: 9px; text-align: left; font-size: 13px; color: var(--muted); }
+.cpick-groups button:hover { color: var(--text); background: var(--glass); }
+.cpick-groups button.on { color: var(--text); background: var(--glass-2); font-weight: 600; }
+.cpick-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+html:root .cpick-main .cpick-q { flex: none; min-height: 0; margin: 8px 8px 4px; height: 32px !important; padding: 0 12px; border-radius: 999px; background: var(--glass); border: 0; box-shadow: inset 0 0 0 1px var(--edge); font-size: 13px; }
+.cpick-list { flex: 1; overflow: auto; padding: 0 8px 8px; }
+.cpick-letter { padding: 8px 10px 2px; font-size: 11px; font-weight: 600; color: var(--accent); }
+.cpick-row { width: 100%; display: flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border-radius: 9px; text-align: left; font-size: 13px; color: var(--text); }
+.cpick-row span { font-size: 11.5px; }
+.cpick-row:hover { background: var(--glass-2); }
+.cpick-none { padding: 16px 10px; }

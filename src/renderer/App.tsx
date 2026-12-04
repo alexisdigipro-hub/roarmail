@@ -14,7 +14,7 @@ import { MovePicker } from './components/MovePicker'
 import type { Page } from './components/SettingsSheet'
 import { blankRule } from './components/Rules'
 import { TimePicker } from './components/TimePicker'
-import { ShareSheet, TaskSheet, WorkPanel } from './components/RoarMe'
+import { ShareSheet } from './components/RoarMe'
 import { short } from './when'
 import { Splitter, useWidths } from './components/Splitter'
 import { actionSound, playNewMail, setActionSounds } from './sounds'
@@ -71,7 +71,6 @@ export default function App() {
   const [snoozing, setSnoozing] = useState<string[] | null>(null)
   const [showScheduled, setShowScheduled] = useState(false)
   const [roar, setRoar] = useState<{ kind: 'share' | 'task'; m: MessageFull } | null>(null)
-  const [workOpen, setWorkOpen] = useState(false)
   const [statsOpen, setStatsOpen] = useState(false)
   const [contactsAt, setContactsAt] = useState<string | null>(null) // open on this address ('' = the list)
   const [filesOpen, setFilesOpen] = useState(false)
@@ -826,7 +825,6 @@ export default function App() {
         <div className="rail-tools">
           {/* the rail's tools as round buttons, smaller (Alex, 3 Nov 2026: "not a menu, the buttons as before") */}
           <button className={`acc tool-btn ${busy ? 'spin' : ''}`} title={t.refresh} onClick={() => api.refresh()}><Icon name="refresh" size={16} /></button>
-          <button className={`acc tool-btn ${workOpen ? 'on-tool' : ''}`} title={`${t.roarme} · ${t.rm_work}`} onClick={() => setWorkOpen((v) => !v)}><Icon name="tasks" size={16} /></button>
           <button className={`acc tool-btn ${contactsAt !== null ? 'on-tool' : ''}`} title={t.ct_title} onClick={() => setContactsAt('')}><Icon name="person" size={16} /></button>
           <button className={`acc tool-btn ${filesOpen ? 'on-tool' : ''}`} title={t.fi_title} onClick={() => setFilesOpen(true)}><Icon name="clip" size={16} /></button>
           <button className={`acc tool-btn ${statsOpen ? 'on-tool' : ''}`} title={t.st_title} onClick={() => setStatsOpen(true)}><Icon name="chart" size={16} /></button>
@@ -1112,9 +1110,7 @@ export default function App() {
           onAct={(a) => { if (!current) return; if (a === 'move') openMove([current]); else if (a === 'snooze') openSnooze([current]); else act([current], a) }} />
       )}
 
-      {workOpen && <WorkPanel onClose={() => setWorkOpen(false)} />}
       {roar?.kind === 'share' && <ShareSheet message={roar.m} onClose={() => setRoar(null)} onDone={(text) => { setRoar(null); flash({ text, ms: 3000 }) }} />}
-      {roar?.kind === 'task' && <TaskSheet message={roar.m} onClose={() => setRoar(null)} onDone={(text) => { setRoar(null); flash({ text, ms: 3000 }) }} />}
       {update?.status === 'ready' && (
         <button className="update pill primary" onClick={() => api.update.install()}>{t.updateReady} {update.version} · {t.restart}</button>
       )}

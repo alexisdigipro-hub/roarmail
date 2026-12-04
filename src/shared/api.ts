@@ -267,6 +267,8 @@ export interface Draft {
   identityId?: string
   /** the ! next to the subject: sent as the X-Priority / Importance headers */
   priority?: 'high' | 'normal' | 'low'
+  /** where answers go, when not the sender (the header-fields menu's Reply-To) */
+  replyTo?: string
   /** the server draft (a message in Drafts) this one replaces */
   replacesMessageId?: string
   attachments?: string[] // local file paths

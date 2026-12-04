@@ -2,7 +2,7 @@
 // writing; closing offers to keep it in Drafts. Cmd/Ctrl+Enter sends, Esc closes.
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import DOMPurify from 'dompurify'
-import type { Account, Address, Draft, MessageFull, RoarTransferFile, RoarTransferLink, Signature } from '../../shared/api'
+import type { Account, Address, Contact, ContactGroup, Draft, MessageFull, RoarTransferFile, RoarTransferLink, Signature } from '../../shared/api'
 import { fullDate, size, t } from '../i18n'
 import { Icon } from './Icon'
 import { clean as roarError, useRoarMe } from './RoarMe'
@@ -129,7 +129,13 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   const [to, setTo] = useState(init.to)
   const [cc, setCc] = useState(init.cc)
   const [bcc, setBcc] = useState(init.bcc)
-  const [showCc, setShowCc] = useState(!!(init.cc || init.bcc))
+  // the header-fields menu (Alex, 4 Dec 2026, C of the New Mail sample): which lines show, remembered by the app;
+  // a line that already holds something always shows
+  const [fields, setFields] = useState<HeaderFields>(readFields)
+  const [replyTo, setReplyTo] = useState(seed.draft?.replyTo || '')
+  const [fieldsMenu, setFieldsMenu] = useState(false)
+  const flip = (k: keyof HeaderFields) => setFields((f) => { const n = { ...f, [k]: !f[k] }; try { localStorage.setItem(FIELDS_KEY, JSON.stringify(n)) } catch { /* private */ } return n })
+  const setShowCc = (on: boolean) => { if (on) setFields((f) => ({ ...f, cc: true, bcc: true })) }
   // a recipient's menu: Move to Cc / Bcc / To
   const moveChip = (chip: string, f: 'to' | 'cc' | 'bcc') => {
     const add = (v: string) => (v.trim() && !/[,;]\s*$/.test(v) ? `${v.trim()}, ` : v) + chip + ', '
@@ -144,6 +150,10 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   const [later, setLater] = useState(false)
   const [remindDays, setRemindDays] = useState(0)
   const [priority, setPriority] = useState<Draft['priority']>(seed.draft?.priority || 'normal')
+  const showCcRow = fields.cc || !!cc.trim()
+  const showBccRow = fields.bcc || !!bcc.trim()
+  const showReply = fields.reply || !!replyTo.trim()
+  const showPri = fields.pri || priority !== 'normal'
   const [sigId, setSigId] = useState<string>(() => accounts.find((a) => a.id === init.accountId)?.signatureId || '')
   const [box, setBox] = useState(savedSize)
   // the format bar shows unless it was hidden with the Aa button (29 Oct 2026: on by default, with every text tool)
@@ -194,7 +204,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
     id: draftId.current, accountId, identityId: identityId || undefined, to, cc, bcc, subject,
     html: withMailFont(body.current?.innerHTML || '', mailFont), text: body.current?.innerText || '',
     ...replyMeta(), replacesMessageId: seed.draft?.replacesMessageId, attachments: files,
-    priority: priority === 'normal' ? undefined : priority,
+    priority: priority === 'normal' ? undefined : priority, replyTo: replyTo.trim() || undefined,
   })
 
   // the signature of the chosen account, placed above the quoted text
@@ -536,6 +546,19 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
                 </div>
               )}
             </span>
+            <span className="fields-wrap">
+              <button className={`tool fields-btn ${fieldsMenu ? 'on-filter' : ''}`} title={t.hf_title} onClick={() => setFieldsMenu((v) => !v)}><Icon name="sliders" /><Icon name="chevron" size={11} /></button>
+              {fieldsMenu && (
+                <>
+                  <OutsideClose onClose={() => setFieldsMenu(false)} within=".fields-wrap" />
+                  <div className="fields-menu">
+                    {([['cc', t.cc], ['bcc', t.bcc], ['reply', t.hf_replyTo], ['pri', t.rm_priority]] as [keyof HeaderFields, string][]).map(([k, label]) => (
+                      <button key={k} type="button" className={fields[k] ? 'on' : ''} onClick={() => flip(k)}><span className="fm-tick">{fields[k] && <Icon name="check" size={14} />}</span>{label}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </span>
           </div>
           <span className="sep" />
           <button className="tool" onClick={() => close()} title={t.discard}><Icon name="close" /></button>
@@ -564,13 +587,14 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
           </div>
         )}
         <Recipients label={t.to} field="to" value={to} onChange={setTo} onMove={moveChip} autoFocus={seed.kind === 'new' && !init.to}
-          extra={!showCc && <button className="link small" onClick={() => setShowCc(true)}>{t.cc} / {t.bcc}</button>} />
-        {showCc && <Recipients label={t.cc} field="cc" value={cc} onChange={setCc} onMove={moveChip} />}
-        {showCc && <Recipients label={t.bcc} field="bcc" value={bcc} onChange={setBcc} onMove={moveChip} />}
+          extra={<ContactPick onPick={(a) => { setTo((v) => (v.trim() && !/[,;]\s*$/.test(v) ? `${v.trim()}, ` : v) + a + ', '); dirty.current = true }} />} />
+        {showCcRow && <Recipients label={t.cc} field="cc" value={cc} onChange={setCc} onMove={moveChip} />}
+        {showBccRow && <Recipients label={t.bcc} field="bcc" value={bcc} onChange={setBcc} onMove={moveChip} />}
+        {showReply && <div className="field"><span>{t.hf_replyTo}</span><input aria-label={t.hf_replyTo} value={replyTo} placeholder="name@example.com" onChange={(e) => { setReplyTo(e.target.value); dirty.current = true }} /></div>}
         <div className="field"><span>{t.subject}</span><input aria-label={t.subject} value={subject} onChange={(e) => setSubject(e.target.value)} />
-          <select className={`priority ${priority}`} title={t.rm_priority} value={priority} onChange={(e) => { setPriority(e.target.value as Draft['priority']); dirty.current = true }}>
+          {showPri && <select className={`priority ${priority}`} title={t.rm_priority} value={priority} onChange={(e) => { setPriority(e.target.value as Draft['priority']); dirty.current = true }}>
             <option value="normal">{t.pr_normal}</option><option value="high">! {t.pr_high}</option><option value="low">↓ {t.pr_low}</option>
-          </select>
+          </select>}
         </div>
         {fmtBar && (
           <div className="fmt-bar" onMouseDown={(e) => { if ((e.target as HTMLElement).tagName === 'BUTTON' || (e.target as HTMLElement).closest('button')) e.preventDefault() }}>
@@ -698,9 +722,8 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
             </select>
           </label>
           <span className="grow" />
-          <span className="muted small">⌘/Ctrl + Enter</span>
           <div className="send-group">
-            <button className="pill primary" disabled={busy} onClick={() => send()}>{busy ? t.sending : t.send}</button>
+            <button className="pill primary" disabled={busy} title="⌘/Ctrl + Enter" onClick={() => send()}>{busy ? t.sending : t.send}</button>
             <button className="pill primary later" disabled={busy} title={t.sendLater} onClick={() => setLater(true)}><Icon name="clock" size={15} /></button>
           </div>
         </div>
@@ -879,4 +902,76 @@ function Recipients({ label, field, value, onChange, onMove, autoFocus, extra }:
       )}
     </div>
   )
+}
+
+type HeaderFields = { cc: boolean; bcc: boolean; reply: boolean; pri: boolean }
+const FIELDS_KEY = 'roarmail.composeFields'
+const readFields = (): HeaderFields => {
+  const start = { cc: false, bcc: false, reply: false, pri: true }
+  try { return { ...start, ...JSON.parse(localStorage.getItem(FIELDS_KEY) || '{}') } } catch { return start }
+}
+
+const PICK_GROUPS: [ContactGroup | '', keyof typeof t][] = [['', 'hf_allContacts'], ['vip', 'ct_g_vip'], ['team', 'ct_g_team'], ['clients', 'ct_g_clients'], ['crew', 'ct_g_crew'], ['recent', 'ct_g_recent']]
+
+/** the + at the end of To (Alex, 4 Dec 2026, A of the New Mail sample): the address book in a small window, groups on
+ * the left, search and the people by letter on the right; a click adds the person to To */
+function ContactPick({ onPick }: { onPick: (addr: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [group, setGroup] = useState<ContactGroup | ''>('')
+  const [q, setQ] = useState('')
+  const [list, setList] = useState<Contact[]>([])
+  useEffect(() => {
+    if (!open) return undefined
+    let live = true
+    window.roarmail.contactList(q, group).then((r) => { if (live) setList(r.filter((c) => !c.blocked && c.email)) }).catch(() => { if (live) setList([]) })
+    return () => { live = false }
+  }, [open, q, group])
+  useEffect(() => {
+    if (!open) return undefined
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }
+    window.addEventListener('keydown', esc, true)
+    return () => window.removeEventListener('keydown', esc, true)
+  }, [open])
+  const letterOf = (c: Contact) => ((c.name || c.email).trim()[0] || '#').toLocaleUpperCase()
+  const sorted = [...list].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email))
+  return (
+    <span className="cpick" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className={`cpick-plus ${open ? 'on' : ''}`} title={t.hf_addContact} onClick={() => setOpen((v) => !v)}><Icon name="plus" size={14} /></button>
+      {open && (
+        <>
+          <OutsideClose onClose={() => setOpen(false)} within=".cpick" />
+          <div className="cpick-pop">
+            <div className="cpick-groups">
+              {PICK_GROUPS.map(([g, label]) => <button key={g || 'all'} type="button" className={group === g ? 'on' : ''} onClick={() => setGroup(g)}>{t[label] as string}</button>)}
+            </div>
+            <div className="cpick-main">
+              <input className="cpick-q" autoFocus placeholder={t.search} value={q} onChange={(e) => setQ(e.target.value)} />
+              <div className="cpick-list">
+                {sorted.length === 0 && <p className="muted small cpick-none">{t.hf_noContacts}</p>}
+                {sorted.map((c, i) => (
+                  <div key={c.email}>
+                    {(i === 0 || letterOf(sorted[i - 1]) !== letterOf(c)) && <div className="cpick-letter">{letterOf(c)}</div>}
+                    <button type="button" className="cpick-row" onClick={() => { onPick(c.name ? `${c.name} <${c.email}>` : c.email); setOpen(false) }}>
+                      <b>{c.name || c.email}</b>{c.name && <span className="muted">{c.email}</span>}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+    </span>
+  )
+}
+
+/** closes a small menu on a press anywhere outside it (a veil would be caught by the window's own transform) */
+function OutsideClose({ onClose, within }: { onClose: () => void; within: string }) {
+  const keep = useRef(onClose); keep.current = onClose
+  useEffect(() => {
+    const down = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest?.(within)) keep.current() }
+    document.addEventListener('mousedown', down, true)
+    return () => document.removeEventListener('mousedown', down, true)
+  }, [within])
+  return null
 }

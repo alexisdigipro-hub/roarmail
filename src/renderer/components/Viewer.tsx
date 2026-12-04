@@ -84,7 +84,6 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
         <button className="tool" title={`${t.markUnread} (U)`} onClick={() => onAct('unseen')}><Icon name="unread" /></button>
         <span className="sep" />
         <button className="tool roar" title={t.rm_share} onClick={() => last.current && onRoar('share', last.current)}><Icon name="roar" /></button>
-        <button className="tool" title={t.rm_task} onClick={() => last.current && onRoar('task', last.current)}><Icon name="tasks" /></button>
       </div>
 
       <div className={`read in-${way || 'click'}`} key={key}>
@@ -266,6 +265,7 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
         </div>
         <div className="card-tools" onClick={(e) => e.stopPropagation()}>
           <button className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={16} /></button>
+          <button className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={16} /></button>
           <button className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={16} /></button>
           <button className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
             onClick={() => {
