@@ -42,7 +42,8 @@ const savedSize = () => { try { const v = JSON.parse(localStorage.getItem(SIZE_K
 
 // Apple Mail's format bar: paragraph styles, sizes (the editor's 1 to 7) and quick colours
 const BLOCKS: [string, string][] = [['p', 'fm_body'], ['h1', 'fm_title'], ['h2', 'fm_heading'], ['h3', 'fm_subheading'], ['blockquote', 'fm_quote'], ['pre', 'fm_mono']]
-const SIZES: [string, string][] = [['1', '10'], ['2', '13'], ['3', '16'], ['4', '18'], ['5', '24'], ['6', '32'], ['7', '48']]
+// any size in px (Alex, 4 Dec 2026: "more sizes"); the browser knows only 7, so the 7th is set and turned into the px asked
+const SIZES = [8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 60, 72]
 // attachments over this go as a RoarTransfer link by default (most mail servers refuse 20-25 MB); any file can
 const LINK_AT = 20 * 1024 * 1024
 
@@ -311,6 +312,12 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
     document.addEventListener('selectionchange', lit)
     return () => { document.removeEventListener('selectionchange', keep); document.removeEventListener('selectionchange', lit) }
   }, [])
+  const setSize = (px: string) => {
+    exec('fontSize', '7')
+    body.current?.querySelectorAll<HTMLElement>('font[size="7"], span[style*="xxx-large"]').forEach((n) => {
+      if (n.tagName === 'FONT') { n.removeAttribute('size'); n.style.fontSize = `${px}px` } else n.style.fontSize = `${px}px`
+    })
+  }
   const exec = (cmd: string, value?: string) => {
     const el = body.current
     if (!el) return
@@ -616,9 +623,9 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
                 ? <optgroup label={t.fm_yours}>{localFonts.map((f) => <option key={f} value={localStack(f)} style={{ fontFamily: localStack(f) }}>{f}</option>)}</optgroup>
                 : <option value="__local">{t.fm_loadYours}</option>}
             </select>
-            <select className="narrow" title={t.fm_size} defaultValue="" onChange={(e) => { exec('fontSize', e.target.value); e.target.value = '' }}>
+            <select className="narrow" title={t.fm_size} defaultValue="" onChange={(e) => { setSize(e.target.value); e.target.value = '' }}>
               <option value="" disabled>{t.fm_size}</option>
-              {SIZES.map(([k, px]) => <option key={k} value={k}>{px}</option>)}
+              {SIZES.map((px) => <option key={px} value={px}>{px}</option>)}
             </select>
             <label className="swatch-pick" title={t.fm_color}><input type="color" defaultValue="#d40000" onChange={(e) => exec('foreColor', e.target.value)} /></label>
             <label className="swatch-pick marker" title={t.fm_highlight}><Icon name="marker" size={13} /><input type="color" defaultValue="#fff59d" onChange={(e) => exec('hiliteColor', e.target.value)} /></label>
