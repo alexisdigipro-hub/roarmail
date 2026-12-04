@@ -91,6 +91,12 @@ jobs:
               *-Windows-Setup.exe) cp "$f" RoarMail-Windows-Setup.exe ;;
             esac
           done
+          # RoarMail is out of beta since 1.0.0 (Alex, 4 Dec 2026), but the updater in 0.40.x and older asks for
+          # RoarMail-<version>-beta-<…>: a copy under that name too, so every copy still updates itself
+          v='${{ steps.v.outputs.version }}'
+          for f in RoarMail-$v-Mac-arm64.dmg RoarMail-$v-Mac-x64.dmg RoarMail-$v-Windows-Setup.exe; do
+            [ -f "$f" ] && cp "$f" "${f/RoarMail-$v-/RoarMail-$v-beta-}"
+          done
           # every file's SHA-256: the app's updater installs a download only when it matches (4 Nov 2026)
           sha256sum *.dmg *.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -108,12 +114,12 @@ jobs:
         with:
           # always a desktop-vX.Y.Z tag: the app's updater only takes those (a run from the Actions tab made desktop-build-N, which no app picked up)
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('desktop-v{0}', steps.v.outputs.version) }}
-          name: RoarMail ${{ steps.v.outputs.version }} beta · desktop-v${{ steps.v.outputs.version }}
+          name: RoarMail ${{ steps.v.outputs.version }} · desktop-v${{ steps.v.outputs.version }}
           make_latest: ${{ steps.latest.outputs.make }}
           body: |
-            RoarMail ${{ steps.v.outputs.version }} beta for Mac and Windows. TheMadlions Lab, Experiment 03.
+            RoarMail ${{ steps.v.outputs.version }} for Mac and Windows. TheMadlions Lab, Experiment 03.
 
-            Mac with Apple Silicon (M1 to M4): RoarMail-${{ steps.v.outputs.version }}-beta-Mac-arm64.dmg · Mac with Intel: RoarMail-${{ steps.v.outputs.version }}-beta-Mac-x64.dmg · Windows: RoarMail-${{ steps.v.outputs.version }}-beta-Windows-Setup.exe
+            Mac with Apple Silicon (M1 to M4): RoarMail-${{ steps.v.outputs.version }}-Mac-arm64.dmg · Mac with Intel: RoarMail-${{ steps.v.outputs.version }}-Mac-x64.dmg · Windows: RoarMail-${{ steps.v.outputs.version }}-Windows-Setup.exe
 
             Signed and notarized by Apple: it opens with no warning.
           files: files/*

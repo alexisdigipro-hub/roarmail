@@ -84,7 +84,7 @@ async function check() {
     send({ status: 'checking', error: '' })
     const { tag, version } = await latest()
     if (!tag || !version || !newer(version, app.getVersion())) { send({ status: 'idle', version: '', checkedAt: Date.now() }); return state }
-    const name = `RoarMail-${version}-beta-${SUFFIX()}`
+    const name = `RoarMail-${version}-${SUFFIX()}`
     fs.mkdirSync(dir(), { recursive: true })
     // anything older left from before goes
     for (const f of fs.readdirSync(dir())) if (!f.includes(version)) { try { fs.rmSync(path.join(dir(), f), { force: true, recursive: true }) } catch { /* in use */ } }
