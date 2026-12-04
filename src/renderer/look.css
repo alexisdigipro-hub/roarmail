@@ -1600,3 +1600,5 @@ html:not([data-mode='light']) select {
 }
 .fmt-bar select, .sheet .fmt-bar select { background-position: right 9px center !important; padding-right: 24px !important; }
 select option { background: var(--panel-3); color: var(--text); }
+/* the lists of signatures and templates: each row's words 12px inside its pill (Alex, 4 Dec 2026) */
+.sig-list > .folder { padding-left: 12px; padding-right: 12px; }
