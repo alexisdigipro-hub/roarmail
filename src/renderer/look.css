@@ -1759,3 +1759,13 @@ html[data-theme='liquid'][data-mode='light'].panel-window .sheet.settings > :is(
 .rows { position: relative; }
 .rbband { position: absolute; z-index: 5; pointer-events: none; border-radius: 8px; background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* New message: no ring round what is chosen, only the cursor (Alex, 4 Dec 2026); the signature's words 50% further in */
+html:root .composer :is(input, select, textarea, .editor, [contenteditable]):is(:focus, :focus-visible),
+html:root[data-focus='bold'] .composer :is(input, select, textarea, .editor, [contenteditable]):is(:focus, :focus-visible) { outline: none !important; box-shadow: none !important; }
+html:root .composer .field:focus-within { border-bottom-color: color-mix(in srgb, var(--edge) 70%, transparent); }
+html:root .sheet.composer .field .sig-pick select { padding-left: 15px; }
+/* one margin on both sides, 20px, for every line of a new message (Alex, 4 Dec 2026) */
+html:root .composer .composer-head { padding-right: 20px; }
+html:root .composer .composer-foot { padding-left: 20px; padding-right: 20px; }
+html:root .composer .cpick { justify-content: flex-end; }
