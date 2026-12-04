@@ -14,6 +14,18 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.1',
+    date: '2026-12-04',
+    sections: [
+      { where: 'all', items: [
+        { en: 'No ring round what you choose: a field, a menu or a line you write in keeps only the cursor, everywhere in the app.', el: 'Κανένα περίγραμμα γύρω από ό,τι επιλέγεις: ένα πεδίο, ένα μενού ή μια γραμμή που γράφεις κρατά μόνο τον κέρσορα, σε όλη την εφαρμογή.' },
+        { en: 'A new message lines up: the same margin left and right on every line, and the signature list with more room inside.', el: 'Το νέο μήνυμα ευθυγραμμισμένο: το ίδιο περιθώριο αριστερά και δεξιά σε κάθε γραμμή, και η λίστα της υπογραφής με περισσότερο χώρο μέσα.' },
+        { en: 'Format bar: bigger signs, twenty text sizes from 8 to 72, and the Font menu shows the font you write in and opens on it.', el: 'Μπάρα μορφοποίησης: μεγαλύτερα εικονίδια, είκοσι μεγέθη γραμμάτων από 8 ως 72, και το μενού Font δείχνει τη γραμματοσειρά που γράφεις και ανοίγει πάνω της.' },
+        { en: 'The tools at the top of a new message without a shadow.', el: 'Τα εργαλεία στην κορυφή του νέου μηνύματος χωρίς σκιά.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.0',
     date: '2026-12-04',
     sections: [
@@ -29,7 +41,6 @@ export const NEWS: Release[] = [
         { en: 'Contacts from the +: at the end of To, a + opens your contacts by group, with search; a click adds the person.', el: 'Επαφές από το +: στο τέλος του To, ένα + ανοίγει τις επαφές σου ανά ομάδα, με αναζήτηση· ένα κλικ προσθέτει τον άνθρωπο.' },
         { en: 'Header fields: the button beside the paperclip shows or hides Cc, Bcc, Reply-To and Priority, and remembers your choice.', el: 'Πεδία: το κουμπί δίπλα στον συνδετήρα δείχνει ή κρύβει Cc, Bcc, Reply-To και Προτεραιότητα, και θυμάται την επιλογή σου.' },
         { en: 'Reply, Reply All and Forward on every message of a conversation.', el: 'Reply, Reply All και Forward σε κάθε μήνυμα μιας συζήτησης.' },
-        { en: 'A cleaner new message: no coloured ring round the line you write in, only the cursor, and the same margin on the left and the right of every line.', el: 'Πιο καθαρό νέο μήνυμα: κανένα χρωματιστό περίγραμμα γύρω από τη γραμμή που γράφεις, μόνο ο κέρσορας, και το ίδιο περιθώριο αριστερά και δεξιά σε κάθε γραμμή.' },
         { en: 'The window of a new message comes in and goes out with a soft motion.', el: 'Το παράθυρο του νέου μηνύματος ανοίγει και κλείνει με απαλή κίνηση.' },
         { en: 'Settings, easier: the pages in groups (You, Mail, App), a line under every title saying what is on it, and Notifications and Sending on pages of their own.', el: 'Ρυθμίσεις, πιο εύκολες: οι σελίδες σε ομάδες (Εσύ, Mail, Εφαρμογή), μια γραμμή κάτω από κάθε τίτλο που λέει τι έχει, και οι Ειδοποιήσεις και η Αποστολή σε δικές τους σελίδες.' },
         { en: 'Every window in your theme: Settings, Contacts, Files, Statistics and a new message stand on the same background and glass as the main window.', el: 'Κάθε παράθυρο στο θέμα σου: οι Ρυθμίσεις, οι Επαφές, τα Αρχεία, τα Στατιστικά και το νέο μήνυμα έχουν το ίδιο φόντο και γυαλί με το κεντρικό παράθυρο.' },

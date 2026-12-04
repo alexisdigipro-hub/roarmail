@@ -201,6 +201,19 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   }, [])
   // the fonts of this computer in the Font menu, once read (reading them needs a click: "Your fonts…")
   const [localFonts, setLocalFonts] = useState<string[]>(knownLocalFonts)
+  // the font where the cursor is, shown in the Font menu, which opens on it (Alex, 4 Dec 2026)
+  const [curFont, setCurFont] = useState('')
+  useEffect(() => {
+    const read = () => {
+      const el = body.current, sel = getSelection()
+      if (!el || !sel?.anchorNode || !el.contains(sel.anchorNode)) return
+      const n = sel.anchorNode.nodeType === 1 ? sel.anchorNode as HTMLElement : sel.anchorNode.parentElement
+      if (n) setCurFont(firstFamily(getComputedStyle(n).fontFamily))
+    }
+    document.addEventListener('selectionchange', read)
+    return () => document.removeEventListener('selectionchange', read)
+  }, [])
+  const shownFont = curFont || firstFamily(mailFont)
   const draft = (): Draft => ({
     id: draftId.current, accountId, identityId: identityId || undefined, to, cc, bcc, subject,
     html: withMailFont(body.current?.innerHTML || '', mailFont), text: body.current?.innerText || '',
@@ -610,8 +623,8 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
               {BLOCKS.map(([k, label]) => <option key={k} value={k}>{t[label as keyof typeof t] as string}</option>)}
             </select>
             {/* fonts everyone has first, then this computer's (they arrive only where the reader has them too) */}
-            <select title={t.font} defaultValue="" onChange={(e) => {
-              const v = e.target.value; e.target.value = ''
+            <select title={t.font} value={fontValue(shownFont, localFonts)} onChange={(e) => {
+              const v = e.target.value
               if (v === '__local') { readLocalFonts().then((f) => { setLocalFonts(f); if (!f.length) setError(t.f_noComputer) }).catch(() => setError(t.f_noComputer)); return }
               exec('fontName', v)
             }}>
@@ -621,7 +634,10 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
               </optgroup>
               {localFonts.length > 0
                 ? <optgroup label={t.fm_yours}>{localFonts.map((f) => <option key={f} value={localStack(f)} style={{ fontFamily: localStack(f) }}>{f}</option>)}</optgroup>
-                : <option value="__local">{t.fm_loadYours}</option>}
+                : <>
+                  {shownFont && !SAFE_FONTS.some(([n, st]) => n.toLowerCase() === shownFont.toLowerCase() || firstFamily(st).toLowerCase() === shownFont.toLowerCase()) && <optgroup label={t.fm_yours}><option value={localStack(shownFont)} style={{ fontFamily: localStack(shownFont) }}>{shownFont}</option></optgroup>}
+                  <option value="__local">{t.fm_loadYours}</option>
+                </>}
             </select>
             <select className="narrow" title={t.fm_size} defaultValue="" onChange={(e) => { setSize(e.target.value); e.target.value = '' }}>
               <option value="" disabled>{t.fm_size}</option>
@@ -981,4 +997,16 @@ function OutsideClose({ onClose, within }: { onClose: () => void; within: string
     return () => document.removeEventListener('mousedown', down, true)
   }, [within])
   return null
+}
+
+/** the first name in a font-family list, without quotes */
+const firstFamily = (stack: string) => (stack.split(',')[0] || '').trim().replace(/^['"]|['"]$/g, '')
+/** the Font menu's value for a family: one of the fonts everyone has, else this computer's, else none */
+function fontValue(family: string, local: string[]): string {
+  if (!family) return ''
+  const f = family.toLowerCase()
+  const safe = SAFE_FONTS.find(([n, stack]) => n.toLowerCase() === f || firstFamily(stack).toLowerCase() === f)
+  if (safe) return safe[1]
+  const mine = local.find((x) => x.toLowerCase() === f)
+  return mine ? localStack(mine) : local.length ? '' : localStack(family)
 }
