@@ -1,7 +1,7 @@
 {
   "name": "roarmail",
   "productName": "RoarMail",
-  "version": "0.40.18",
+  "version": "1.0.0",
   "description": "RoarMail: a desktop mail client for Mac and Windows. TheMadlions Lab, Experiment 03.",
   "author": "THEMADLIONS",
   "license": "UNLICENSED",
@@ -97,10 +97,10 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "notarize": true,
-      "artifactName": "RoarMail-${version}-beta-Mac-${arch}.${ext}"
+      "artifactName": "RoarMail-${version}-Mac-${arch}.${ext}"
     },
     "dmg": {
-      "artifactName": "RoarMail-${version}-beta-Mac-${arch}.${ext}",
+      "artifactName": "RoarMail-${version}-Mac-${arch}.${ext}",
       "title": "RoarMail"
     },
     "win": {
@@ -112,7 +112,7 @@
           ]
         }
       ],
-      "artifactName": "RoarMail-${version}-beta-Windows-Setup.${ext}"
+      "artifactName": "RoarMail-${version}-Windows-Setup.${ext}"
     },
     "nsis": {
       "oneClick": true,

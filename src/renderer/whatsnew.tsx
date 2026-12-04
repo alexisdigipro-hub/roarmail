@@ -1,0 +1,119 @@
+// What's New (Alex, 4 Dec 2026: "in Settings, What's New as we have it in RoarMe, and as soon as it updates it says what
+// changed; make it exactly as we do in RoarMe"). NEWS is newest first, one entry per release, its id the version.
+// After an update the newest entry shows once in a small window (localStorage roarmail-news-seen); Settings > What's New
+// lists every release. Every change people will notice adds a line to the release it goes out in, in English and Greek,
+// in its section (everywhere, only on a Mac, only on Windows), before the release is built.
+import { useEffect, useState } from 'react'
+import { lang, t } from './i18n'
+import { useEscape } from './escape'
+import { Icon } from './components/Icon'
+
+type Where = 'all' | 'mac' | 'win'
+type Item = { en: string; el: string }
+type Release = { id: string; date: string; sections: { where: Where; items: Item[] }[] }
+
+export const NEWS: Release[] = [
+  {
+    id: '1.0.0',
+    date: '2026-12-04',
+    sections: [
+      { where: 'all', items: [
+        { en: 'RoarMail 1.0: out of beta.', el: 'RoarMail 1.0: τέλος το beta.' },
+        { en: "What's New: after every update a small window tells you what changed, once. Every update is in Settings > What's New.", el: 'Τι νέο υπάρχει: μετά από κάθε ενημέρωση ένα μικρό παράθυρο σου λέει τι άλλαξε, μία φορά. Όλες οι ενημερώσεις είναι στις Ρυθμίσεις > Τι νέο υπάρχει.' },
+        { en: 'Two new themes: Liquid, all in glass, and Aura, dark glass with a magenta and blue light behind the search, New and every window. Settings > Appearance > Theme.', el: 'Δύο νέα θέματα: το Liquid, όλο γυαλί, και το Aura, σκούρο γυαλί με ροζ και μπλε φως πίσω από την αναζήτηση, το New και κάθε παράθυρο. Ρυθμίσεις > Εμφάνιση > Θέμα.' },
+        { en: "Not spam: right-click a mail in Junk and it goes back to the Inbox, and that sender's mail arrives there from now on.", el: 'Δεν είναι ανεπιθύμητο: δεξί κλικ σε ένα mail στα Ανεπιθύμητα και γυρίζει στα Εισερχόμενα, και ό,τι στέλνει αυτός ο αποστολέας έρχεται πλέον εκεί.' },
+        { en: 'Ten more fonts, all with Greek: Roboto, Open Sans, Noto Sans, Fira Sans, IBM Plex Sans, Ubuntu, Commissioner, Source Sans 3, Comfortaa and Noto Serif. Settings > Appearance > Fonts.', el: 'Δέκα ακόμα γραμματοσειρές, όλες με ελληνικά: Roboto, Open Sans, Noto Sans, Fira Sans, IBM Plex Sans, Ubuntu, Commissioner, Source Sans 3, Comfortaa και Noto Serif. Ρυθμίσεις > Εμφάνιση > Γραμματοσειρές.' },
+        { en: 'Room inside every box: words no longer touch the edge of a field, and the arrows of the drop-downs sit further in.', el: 'Αέρας μέσα σε κάθε πλαίσιο: τα κείμενα δεν ακουμπούν πια την άκρη των πεδίων και τα βελάκια στα drop-down στέκονται πιο μέσα.' },
+        { en: 'Liquid: flatter buttons, one even colour with a fine rim.', el: 'Liquid: πιο flat κουμπιά, ένα καθαρό χρώμα με λεπτό περίγραμμα.' },
+      ] },
+      { where: 'mac', items: [
+        { en: 'Signed and checked by Apple: RoarMail opens on any Mac with no warning.', el: 'Υπογεγραμμένο και ελεγμένο από την Apple: το RoarMail ανοίγει σε κάθε Mac χωρίς προειδοποίηση.' },
+      ] },
+    ],
+  },
+]
+
+const SEEN = 'roarmail-news-seen'
+const seen = () => { try { return localStorage.getItem(SEEN) || '' } catch { return '' } }
+const markSeen = () => { try { localStorage.setItem(SEEN, NEWS[0].id) } catch { /* private */ } }
+const HERE: Where = window.roarmail?.platform === 'darwin' ? 'mac' : window.roarmail?.platform === 'win32' ? 'win' : 'all'
+const itemsOf = (n: Release) => n.sections.flatMap((s) => s.items.map((i) => ({ ...i, w: s.where })))
+const WORD: Record<Where, string> = { all: '', mac: 'Mac', win: 'Windows' }
+
+function Line({ text, w, tag }: { text: string; w: Where; tag: boolean }) {
+  const i = text.indexOf(': ')
+  const head = i > 0 && i < 42 ? text.slice(0, i) : ''
+  return (
+    <li className="wn-i">
+      {head ? <><b>{head}.</b> <span className="wn-d">{text.slice(i + 2, i + 3).toUpperCase() + text.slice(i + 3)}</span></> : <span className="wn-d">{text}</span>}
+      {tag && w !== 'all' && <span className="wn-tag">{WORD[w]}</span>}
+    </li>
+  )
+}
+
+function Entry({ n, keep, tag }: { n: Release; keep: (w: Where) => boolean; tag: boolean }) {
+  const list = itemsOf(n).filter((x) => keep(x.w))
+  if (!list.length) return null
+  const d = new Date(`${n.date}T12:00:00`)
+  return (
+    <section className="wn-entry">
+      <div className="wn-date"><b>{n.id}</b><span>{d.toLocaleDateString(lang === 'el' ? 'el-GR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div>
+      <ul className="wn-tl">{list.map((x) => <Line key={x.en} text={lang === 'el' ? x.el : x.en} w={x.w} tag={tag} />)}</ul>
+    </section>
+  )
+}
+
+function WhereSeg({ where, setWhere }: { where: Where; setWhere: (w: Where) => void }) {
+  return (
+    <div className="wn-seg" role="tablist">
+      {(['all', 'mac', 'win'] as Where[]).map((k) => (
+        <button key={k} type="button" role="tab" aria-selected={where === k} className={where === k ? 'on' : ''} onClick={() => setWhere(k)}>{k === 'all' ? t.wn_all : WORD[k]}</button>
+      ))}
+    </div>
+  )
+}
+
+/** the window, once after an update: the newest release, only what is for this computer */
+export function WhatsNewHost() {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (/[?&]shot\b/.test(location.search) || seen() === NEWS[0].id) return undefined
+    // once the app has settled, in sight, with no other window over it; tried again until it can show
+    let tm = 0
+    const tryOpen = () => {
+      if (seen() === NEWS[0].id) return
+      if (document.hidden || document.querySelector('.sheet-wrap, .lock-screen')) { tm = window.setTimeout(tryOpen, 1500); return }
+      setOpen(true)
+    }
+    tm = window.setTimeout(tryOpen, 1500)
+    return () => clearTimeout(tm)
+  }, [])
+  const close = () => { markSeen(); setOpen(false) }
+  useEscape(close, open)
+  if (!open) return null
+  return (
+    <div className="sheet-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
+      <div className="sheet wn-sheet" tabIndex={-1}>
+        <div className="row">
+          <h1 className="grow">{t.pg_news}</h1>
+          <button className="tool" title={t.done} onClick={close}><Icon name="close" /></button>
+        </div>
+        <div className="wn"><Entry n={NEWS[0]} keep={(w) => w === 'all' || HERE === 'all' || w === HERE} tag={false} /></div>
+        <div className="wn-foot"><button className="pill primary wn-ok" onClick={close}>{t.wn_ok}</button></div>
+      </div>
+    </div>
+  )
+}
+
+/** Settings > What's New: every release */
+export function WhatsNewPage() {
+  const [where, setWhere] = useState<Where>('all')
+  useEffect(() => { markSeen() }, [])
+  const shown = NEWS.filter((n) => itemsOf(n).some((x) => where === 'all' || x.w === where))
+  return (
+    <div className="wn wn-page">
+      <WhereSeg where={where} setWhere={setWhere} />
+      {shown.length ? shown.map((n) => <div key={n.id} className="panel wn-box"><Entry n={n} keep={(w) => where === 'all' || w === where} tag={where === 'all'} /></div>) : <p className="wn-none">{t.wn_none}</p>}
+    </div>
+  )
+}

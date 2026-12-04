@@ -20,6 +20,7 @@ import { Splitter, useWidths } from './components/Splitter'
 import { actionSound, playNewMail, setActionSounds } from './sounds'
 import { useSenderIcons } from './senders'
 import { blockableDomain, emailDomain } from '../main/shield'
+import { WhatsNewHost } from './whatsnew'
 
 const api = window.roarmail
 // the big sheets load the first time they open, not with the window (0.38.0: a lighter start)
@@ -1123,6 +1124,7 @@ export default function App() {
       {filesOpen && <FilesSheet accounts={accounts} onClose={() => setFilesOpen(false)}
         onPerson={(person) => { setFilesOpen(false); setScope({ accountId: 'all', person }) }}
         onCard={(email) => { setFilesOpen(false); setContactsAt(email) }} />}
+      <WhatsNewHost />
       {statsOpen && <StatsSheet accounts={accounts} onClose={() => setStatsOpen(false)}
         onOpen={(accountId, sender) => { setStatsOpen(false); setScope({ accountId, role: 'inbox', person: sender }) }} />}
       {settingsOpen && <SettingsSheet accounts={accounts} start={settingsAt} onAddAccount={() => setAdding(true)} onLook={setPrefs} onClose={() => { setSettingsOpen(false); setSettingsAt(null); api.settings().then((s) => { setPrefs(s); applyLook(s) }) }} />}

@@ -1602,3 +1602,30 @@ html:not([data-mode='light']) select {
 select option { background: var(--panel-3); color: var(--text); }
 /* the lists of signatures and templates: each row's words 12px inside its pill (Alex, 4 Dec 2026) */
 .sig-list > .folder { padding-left: 12px; padding-right: 12px; }
+
+/* =====================================================================
+   What's New (Alex, 4 Dec 2026: "exactly as we do it in RoarMe"): RoarMe's quiet timeline, each change a dot on a fine
+   line with its first words in bold, the release and its date on top, All / Mac / Windows to filter in Settings.
+   ===================================================================== */
+.wn { display: flex; flex-direction: column; gap: 14px; }
+.wn-sheet { width: min(560px, 100%); display: flex; flex-direction: column; gap: 16px; }
+.wn-sheet .wn { max-height: min(60vh, 520px); overflow-y: auto; padding-right: 4px; }
+.wn-foot { display: flex; justify-content: center; }
+.wn-ok { min-width: 120px; justify-content: center; }
+.wn-page { width: 100%; }
+.wn-box { padding: 20px 22px 22px; }
+.wn-seg { align-self: center; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--edge); }
+.wn-seg button { height: 28px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .2s, color .2s; }
+.wn-seg button.on { background: var(--panel-3); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .1); }
+.wn-entry { display: flex; flex-direction: column; gap: 14px; }
+.wn-date { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.wn-date b { font-size: 15px; font-weight: 600; }
+.wn-date span { font-size: 12px; color: var(--muted); }
+.wn-tl { position: relative; list-style: none; margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 14px; }
+.wn-tl::before { content: ''; position: absolute; left: 3px; top: 7px; bottom: 7px; width: 1px; background: var(--edge-2); }
+.wn-i { position: relative; font-size: 13.5px; line-height: 1.55; }
+.wn-i .wn-d { color: var(--muted); }
+.wn-i::before { content: ''; position: absolute; left: -17px; top: .58em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.wn-i b { font-weight: 600; }
+.wn-tag { margin-left: 6px; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.wn-none { margin: 0; font-size: 13.5px; color: var(--muted); text-align: center; }

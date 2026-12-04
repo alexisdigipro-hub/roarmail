@@ -21,6 +21,8 @@ A desktop mail client for Mac and Windows, in the THEMADLIONS look. TheMadlions 
 `npm install`, then `npm start` to run, `npm test` for the tests of the plain parts (rules, calendar invitations, templates; Node 22's own test runner), `npm run dist:mac` / `npm run dist:win` for installers.
 Releases: bump `version` in package.json, push, then push a tag `desktop-vX.Y.Z`.
 
+1.0.0 (Alex, 4 Dec 2026): out of beta. From 1.0 on changes are gathered and released together only when Alex says so; merge them to main, never run desktop.yml on your own. Every change people will notice adds a line, in English and Greek, to the newest release in `src/renderer/whatsnew.tsx` NEWS (its id the version, sections everywhere / Mac / Windows; a new release gets a new entry at the top with the version it will go out as). After an update that entry shows once in a small window (localStorage roarmail-news-seen); Settings > What's New lists every release, as RoarMe's. The installers no longer say beta; desktop.yml also uploads copies under the old `-beta-` names because the updater of 0.40.x asks for those.
+
 Signed with Developer ID and notarized by Apple since 0.40.16 (3 Dec 2026): scripts/devid.py in desktop.yml finds the account's Developer ID Application certificate (its key is derived from the ASC_KEY_P8 secret, never stored) and hands it to electron-builder; the updater only swaps in a new app whose signature holds.
 
 0.34.4: new icon (the Lab's one family of icons, 10 Nov 2026).
