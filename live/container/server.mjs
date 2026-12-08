@@ -7,6 +7,7 @@ import http from 'node:http'
 import crypto from 'node:crypto'
 import { ImapFlow } from 'imapflow'
 import PostalMime from 'postal-mime'
+import { archiveKick, archiveState } from './archive.mjs'
 
 const SUPABASE_URL = process.env.SUPABASE_URL
 const LIVE_KEY = process.env.LIVE_KEY
@@ -376,6 +377,8 @@ http.createServer(async (req, res) => {
   for await (const ch of req) { raw += ch; if (raw.length > 2e6) return send(413, { error: 'Too big' }) }
   let b = {}
   try { b = JSON.parse(raw || '{}') } catch { return send(400, { error: 'Bad request' }) }
+  // RoarMail Archive (8 Dec 2026): the Worker's five-minute round starts the copying if it is not already going
+  if (req.url === '/archive') return send(200, { ...archiveKick(), ...archiveState })
   if (req.url === '/watch') {
     const accounts = (Array.isArray(b.accounts) ? b.accounts : []).slice(0, 20).map((x) => ({ account: str(x.account, 80), last: Number(x.last) || 0, validity: Number(x.validity) || 0 })).filter((x) => x.account)
     const block = { emails: (b.block?.emails || []).map((x) => String(x).toLowerCase()).slice(0, 5000), domains: (b.block?.domains || []).map((x) => String(x).toLowerCase()).slice(0, 2000) }
