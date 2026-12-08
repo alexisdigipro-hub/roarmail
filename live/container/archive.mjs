@@ -11,6 +11,10 @@ const LIVE_KEY = process.env.LIVE_KEY
 const SKIP = /^(calendar|contacts|tasks|notes|journal|outbox|sync issues|conversation history|rss)/i
 const clean = (s, n) => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n)
 const sha1 = (b) => crypto.createHash('sha1').update(b).digest('hex')
+// Gmail shows every label as a folder, so one mail sits in many of them: only All Mail (\\All) is archived, which holds
+// every mail but Spam and Trash (those empty themselves), and a mail is deleted by moving it to Trash and expunging it
+// there; an expunge from All Mail alone would leave it in Trash or under its labels, depending on the account's setting.
+const isGmail = (cfg) => /(^|\.)(gmail|googlemail)\.com$/i.test(String(cfg.imap_host || ''))
 
 async function ask(body) {
   const r = await fetch(`${SUPABASE_URL}/functions/v1/roarmail-archive`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-live-key': LIVE_KEY }, body: JSON.stringify(body) })
@@ -54,7 +58,9 @@ async function runJob({ job, cfg, cred, key, vault }) {
   try {
     if (job.state === 'count') {
       const folders = []
+      const gmail = isGmail(cfg)
       for (const f of await c.list()) {
+        if (gmail && f.specialUse !== '\\All') continue
         if (f.flags?.has?.('\\Noselect') || f.flags?.has?.('\\NonExistent') || SKIP.test(f.path)) continue
         const box = await c.mailboxOpen(f.path, { readOnly: true })
         const uids = box.exists ? ((await c.search({ before }, { uid: true })) || []) : []
@@ -128,6 +134,8 @@ async function runJob({ job, cfg, cred, key, vault }) {
     }
     if (job.state === 'delete' && job.delete_ok) {
       const folders = job.folders || []
+      const trash = isGmail(cfg) ? (await c.list()).find((x) => x.specialUse === '\\Trash')?.path : null
+      if (isGmail(cfg) && !trash) throw new Error('No Trash folder on this Gmail account.')
       for (const f of folders) {
         if (f.deleted) continue
         const box = await c.mailboxOpen(f.path)
@@ -135,7 +143,15 @@ async function runJob({ job, cfg, cred, key, vault }) {
         for (;;) {
           const { rows } = await ask({ op: 'saved', job: job.id, folder: f.path })
           if (!rows.length) break
-          await c.messageDelete(rows.map((r) => r.uid).join(','), { uid: true })
+          if (trash) {
+            const mv = await c.messageMove(rows.map((r) => r.uid).join(','), trash, { uid: true })
+            const there = [...(mv?.uidMap?.values?.() || [])]
+            if (there.length) {
+              await c.mailboxOpen(trash)
+              await c.messageDelete(there.join(','), { uid: true })
+              await c.mailboxOpen(f.path)
+            }
+          } else await c.messageDelete(rows.map((r) => r.uid).join(','), { uid: true })
           await ask({ op: 'deleted', job: job.id, ids: rows.map((r) => r.id) })
           archiveState.last = `deleting ${f.path}`
         }
