@@ -18,6 +18,8 @@ export const NEWS: Release[] = [
     date: '2026-12-08',
     sections: [
       { where: 'all', items: [
+        { en: 'In a reply, the earlier conversation it carries folds under a small ••• under the words. Click it to see it, again to fold it.', el: 'Σε μια απάντηση, η προηγούμενη συζήτηση που κουβαλάει μαζεύεται κάτω από ένα μικρό ••• κάτω από το κείμενο. Πάτα το για να τη δεις, ξανά για να μαζευτεί.' },
+        { en: 'Each message has Delete, Reply, Reply All and Forward on the line under its head.', el: 'Κάθε μήνυμα έχει Διαγραφή, Απάντηση, Απάντηση σε όλους και Προώθηση στη γραμμή κάτω από την κεφαλίδα του.' },
         { en: 'Vault is gone: the old mail kept in pCloud is read and managed in TML Hub, Mail Archive.', el: 'Το Vault έφυγε: το παλιό mail στο pCloud το διαβάζεις και το διαχειρίζεσαι στο TML Hub, Mail Archive.' },
       ] },
     ],

@@ -9,6 +9,7 @@ import { checkLink, isTracker, stripTracking, type LinkWarning } from '../privac
 import { FONTS, TEXT_SIZES, fontStack, useLens } from '../look'
 import { fullDate, lang, size, t, when, type Key } from '../i18n'
 import { Icon } from './Icon'
+import { FOLD_CSS, foldQuotes, isForward, wireFold } from '../quoteFold'
 import { useSenderIcons } from '../senders'
 import { SenderHover } from './Contacts'
 
@@ -105,7 +106,8 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
           ? <MessageCard key={m.id} id={m.id} accounts={accounts} prefs={prefs} isLast={m === items[items.length - 1]}
               onLoaded={(full) => { if (m === items[items.length - 1]) last.current = full }}
               onFold={items.length > 1 ? () => setOpen((s) => { const n = new Set(s); n.delete(m.id); return n }) : undefined}
-              onCompose={onCompose} onRule={onRule} onContact={onContact} onWriteTo={onWriteTo} onAllMail={onAllMail} onFind={onFind} onSnooze={() => onAct('snooze')} />
+              onCompose={onCompose} onRule={onRule} onContact={onContact} onWriteTo={onWriteTo} onAllMail={onAllMail} onFind={onFind} onSnooze={() => onAct('snooze')}
+              onTrash={() => { if (items.length === 1) onAct('trash'); else window.roarmail.act([m.id], 'trash').then(() => setItems((l) => (l ? l.filter((x) => x.id !== m.id) : l))).catch(() => {}) }} />
           : (
             <button key={m.id} className="folded" onClick={() => setOpen((s) => new Set(s).add(m.id))}>
               <div className="avatar small-av" style={{ background: tint(m.fromEmail), ['--av-c' as any]: tint(m.fromEmail) }}>{initials(m.fromName || m.fromEmail)}</div>
@@ -119,7 +121,8 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
   )
 }
 
-function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose, onRule, onContact, onWriteTo, onAllMail, onFind, onSnooze }: {
+function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose, onRule, onContact, onWriteTo, onAllMail, onFind, onSnooze, onTrash }: {
+  onTrash?: () => void
   id: string; accounts: Account[]; prefs: Settings; isLast: boolean
   onLoaded: (m: MessageFull) => void; onFold?: () => void; onCompose: (kind: ComposeKind, m: MessageFull) => void
   onRule: (m: MessageFull) => void
@@ -264,9 +267,6 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
           {acc && <button type="button" className="acc-dot-btn" title={acc.email} onClick={(e) => accountMenu(e)} onContextMenu={(e) => accountMenu(e)}><i className="acc-dot" style={{ background: acc.color }} /></button>}
         </div>
         <div className="card-tools" onClick={(e) => e.stopPropagation()}>
-          <button className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={16} /></button>
-          <button className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={16} /></button>
-          <button className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={16} /></button>
           <button className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
             onClick={() => {
               if (!blocked && !confirm(`${t.blockQ}\n\n${m.fromEmail}`)) return
@@ -278,6 +278,16 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
           <button className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
         </div>
       </header>
+
+      {/* the message's own actions on the line under its head, as Apple's Mail (Alex, 8 Dec 2026) */}
+      <div className="mid-line">
+        <div className="mid-tools">
+          {onTrash && <button className="tool small" title={t.trashIt} onClick={onTrash}><Icon name="trash" size={15} /></button>}
+          <button className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={15} /></button>
+          <button className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={15} /></button>
+          <button className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={15} /></button>
+        </div>
+      </div>
 
       {m.invite && <InviteCard m={m} invite={m.invite} />}
       <SecurityBanner m={m} />
@@ -398,6 +408,12 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
       FORBID_ATTR: ['srcset'], ALLOW_UNKNOWN_PROTOCOLS: false, ADD_DATA_URI_TAGS: ['img'],
     }) as string
     DOMPurify.removeAllHooks()
+    // the earlier conversation inside a reply folds under a ••• pill (Alex, 8 Dec 2026); a forward stays whole
+    let folded = clean
+    if (!isForward(m.subject)) {
+      const d = new DOMParser().parseFromString(clean, 'text/html')
+      if (foldQuotes(d)) folded = d.documentElement.outerHTML
+    }
     // Settings > Fonts & colours: the message font (mail without its own), fixed width for plain text, quotes by level
     const font = fontStack(prefs.messageFont, FONTS[0][2])
     const mono = fontStack(prefs.monoFont, FONTS.find(([k]) => k === 'mono')![2])
@@ -408,7 +424,7 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
       : 'blockquote{margin:0 0 0 4px;padding-left:12px;border-left:3px solid #ddd;color:#555}'
     const css = `<style>html,body{margin:0;padding:0;background:#fff;color:#1a1a1a;font:${TEXT_SIZES[prefs.textSize] ?? 15.5}px/1.55 ${font};word-wrap:break-word;overflow-wrap:anywhere}
       body{padding:18px 22px}img{max-width:100%;height:auto}pre.plain{white-space:pre-wrap;font:inherit;margin:0}a{color:#c00000}
-      ${prefs.plainMono ? `pre.plain{font-family:${mono};font-size:.92em}` : ''}${quotes}table{max-width:100%}</style>`
+      ${prefs.plainMono ? `pre.plain{font-family:${mono};font-size:.92em}` : ''}${quotes}table{max-width:100%}${FOLD_CSS}</style>`
     // with pictures off, the frame itself refuses anything from the network (security review 29 Oct 2026): a <style>
     // block, an entity-hidden address, image-set() or an SVG image could otherwise still call home
     // with pictures on, still only the web: never file: (on Windows //host/x would be a network share that sends the
@@ -416,7 +432,7 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
     const csp = images
       ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data: cid: blob:; style-src 'unsafe-inline' https:; font-src https: data:; media-src https: data:">`
       : `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid: blob:; style-src 'unsafe-inline'; font-src data:">`
-    return { html: csp + css + clean, blocked, trackers }
+    return { html: csp + css + folded, blocked, trackers }
   }, [m, images, prefs.detectLinks, prefs.blockTrackers, prefs.textSize, prefs.messageFont, prefs.monoFont, prefs.plainMono, prefs.quoteColors, prefs.quote1, prefs.quote2, prefs.quote3])
   // what Print and Save as PDF put on paper: the body exactly as shown here
   if (shown) shown.current = html
@@ -433,6 +449,7 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
       sizer.current = new ResizeObserver(fit)
       sizer.current.observe(doc.body)
       doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', fit))
+      wireFold(doc, fit)
       // hovering a link shows where it really goes; a link that looks wrong asks first
       doc.addEventListener('mouseover', (e) => {
         const a = (e.target as Element).closest?.('a,area')

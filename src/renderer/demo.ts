@@ -41,7 +41,7 @@ const msgs: DemoMsg[] = [
     html: p('<p>Γεια σου Alex,</p><p>Επιβεβαιώνω το γύρισμα την Παρασκευή στις 08:00 στο στούντιο. Χρειαζόμαστε και δεύτερη κάμερα;</p><p>Μαρία</p>') },
   { id: 'm2', accountId: 'a1', folderId: 'a1-sent', threadId: 't1', fromName: 'Alex', fromEmail: 'alex@themadlions.com', to: [{ name: 'Μαρία Παπαδοπούλου', address: 'maria@studio-north.gr' }], cc: [],
     subject: 'Re: Γύρισμα Παρασκευής', date: now - 20 * H, seen: true, flagged: false, answered: false,
-    html: p('<p>Ναι, δεύτερη κάμερα σίγουρα. Θα στείλω το call sheet από το Roardino.</p><p>Alex</p>') },
+    html: p('<p>Ναι, δεύτερη κάμερα σίγουρα. Θα στείλω το call sheet από το Roardino.</p><p>Alex</p><div class="gmail_quote"><div>Στις Τρί, 18 Νοε 2026, η Μαρία έγραψε:</div><blockquote class="gmail_quote"><p>Γεια σου Alex,</p><p>Επιβεβαιώνω το γύρισμα την Παρασκευή στις 08:00 στο στούντιο. Χρειαζόμαστε και δεύτερη κάμερα;</p><p>Μαρία</p></blockquote></div>') },
   { id: 'm3', accountId: 'a1', folderId: 'a1-inbox', threadId: 't1', fromName: 'Μαρία Παπαδοπούλου', fromEmail: 'maria@studio-north.gr', to: [me], cc: [{ name: 'Νίκος', address: 'nikos@studio-north.gr' }],
     subject: 'Re: Γύρισμα Παρασκευής', date: now - 0.4 * H, seen: false, flagged: true, answered: false,
     html: p('<p>Τέλεια. Ο Νίκος φέρνει τη δεύτερη κάμερα και τα φώτα. Σου επισυνάπτω την κάτοψη του χώρου.</p><p>Μαρία</p>'),
