@@ -49,6 +49,6 @@ export function PanelWindow({ kind, id }: { kind: PanelKind; id: string }) {
       onWrite={(to) => api.composeWindow?.({ kind: 'new', to })}
       onAllMail={(person) => toMain({ do: 'scope', accountId: 'all', person })} />
   }
-  if (kind === 'vault') return <VaultSheet prefs={prefs} onClose={close} />
+  if (kind === 'vault') return <VaultSheet prefs={prefs} accounts={accounts} onClose={close} />
   return <StatsSheet accounts={accounts} onClose={close} onOpen={(accountId, sender) => toMain({ do: 'scope', accountId, role: 'inbox', person: sender })} />
 }

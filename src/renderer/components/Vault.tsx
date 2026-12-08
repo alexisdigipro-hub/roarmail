@@ -5,7 +5,7 @@
 // was on the server (subfolders folded under their parent, each with its count); the years of the chosen folder as a
 // timeline with a bar each; that folder's mails grouped by month; the open mail. Nothing is kept on this computer.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Settings } from '../../shared/api'
+import type { Account, Settings } from '../../shared/api'
 import { useEscape } from '../escape'
 import { size, t } from '../i18n'
 import { Icon } from './Icon'
@@ -16,6 +16,18 @@ type Count = { email: string; folder: string; year: number; n: number }
 type Row = { id: number; email: string; folder: string; subject: string; from_name: string; from_addr: string; to_addr: string; sent_at: string | null; size: number; has_files: boolean }
 type Job = { id: string; email: string; state: string }
 type Node = { key: string; email: string; path: string; name: string; own: number; all: number; kids: Node[] }
+
+/** each account its own colour and sign (Alex, 8 Dec: "the Gmail ones must stand apart from the Outlook ones") */
+function kindOf(email: string, accounts: Account[]) {
+  const d = (email.split('@')[1] || '').toLowerCase()
+  const own = accounts.find((a) => a.email.toLowerCase() === email.toLowerCase())
+  const k = /gmail|googlemail/.test(d) ? { sign: 'G', name: 'Gmail', color: '#ea4335' }
+    : /outlook|hotmail|live\.|msn\./.test(d) ? { sign: 'O', name: 'Outlook', color: '#0f6cbd' }
+    : /icloud|me\.com|mac\.com/.test(d) ? { sign: 'i', name: 'iCloud', color: '#5e9cf0' }
+    : { sign: (d[0] || '@').toUpperCase(), name: d, color: '#8a8f98' }
+  return { ...k, color: own?.color || k.color, label: own?.description || own?.displayName || k.name }
+}
+const Badge = ({ k, big }: { k: ReturnType<typeof kindOf>; big?: boolean }) => <span className={`vt-badge ${big ? 'big' : ''}`} style={{ background: k.color }}>{k.sign}</span>
 
 const leaf = (p: string) => {
   const n = p.split('/').pop() || p
@@ -83,7 +95,7 @@ function Tree({ nodes, at, open, onPick, onFold, depth = 0 }: { nodes: Node[]; a
   )
 }
 
-function Reader({ row, prefs }: { row: Row; prefs: Settings }) {
+function Reader({ row, prefs, k }: { row: Row; prefs: Settings; k: ReturnType<typeof kindOf> }) {
   const [m, setM] = useState<any>(null)
   const [err, setErr] = useState('')
   const [images, setImages] = useState(false)
@@ -106,7 +118,7 @@ function Reader({ row, prefs }: { row: Row; prefs: Settings }) {
         <div><b>{who(m?.from) || row.from_name || row.from_addr}</b>{m?.from?.name && <span className="muted"> &lt;{m.from.address}&gt;</span>}</div>
         {m?.to?.length > 0 && <div className="muted small">→ {m.to.map(who).join(', ')}</div>}
         {m?.cc?.length > 0 && <div className="muted small">Cc {m.cc.map(who).join(', ')}</div>}
-        <div className="muted small">{longOf(m?.date || row.sent_at)} · {row.email} · {leaf(row.folder)}</div>
+        <div className="muted small vt-where"><Badge k={k} /> {longOf(m?.date || row.sent_at)} · {row.email} · {leaf(row.folder)}</div>
       </div>
       {m?.files?.length > 0 && (
         <div className="vt-files">{m.files.map((f: any) => (
@@ -126,7 +138,8 @@ function Reader({ row, prefs }: { row: Row; prefs: Settings }) {
   )
 }
 
-export function VaultSheet({ prefs, onClose }: { prefs: Settings; onClose: () => void }) {
+export function VaultSheet({ prefs, accounts = [], onClose }: { prefs: Settings; accounts?: Account[]; onClose: () => void }) {
+  const kind = (email: string) => kindOf(email, accounts)
   const [counts, setCounts] = useState<Count[] | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
   const [signin, setSignin] = useState(false)
@@ -184,7 +197,7 @@ export function VaultSheet({ prefs, onClose }: { prefs: Settings; onClose: () =>
         <header className="vt-head">
           <span className="vt-mark"><Icon name="vault" size={22} /></span>
           <div className="vt-title"><h1>{t.vt_title}</h1><span className="muted small">{t.vt_sub}{all ? ` · ${all.toLocaleString()} ${t.vt_mails}` : ''}</span></div>
-          {working.map((j) => <span key={j.id} className="vt-job">{j.email} · {j.state === 'count' ? t.vt_waiting : j.state === 'copy' ? t.vt_copying : t.vt_emptying}</span>)}
+          {working.map((j) => <span key={j.id} className="vt-job"><Badge k={kind(j.email)} />{kind(j.email).label} · {j.state === 'count' ? t.vt_waiting : j.state === 'copy' ? t.vt_copying : t.vt_emptying}</span>)}
           <span className="grow" />
           <input className="vt-search" type="search" placeholder={t.vt_search} value={q} onChange={(e) => setQ(e.target.value)} />
           <button className={`pill small ${files ? 'on' : ''}`} onClick={() => setFiles(!files)}><Icon name="clip" size={13} /> {t.vt_files}</button>
@@ -200,9 +213,9 @@ export function VaultSheet({ prefs, onClose }: { prefs: Settings; onClose: () =>
                 <button className="vt-node-btn" onClick={() => pick('')}><Icon name="vault" size={14} /><span className="grow">{t.vt_all}</span><span className="vt-n">{all.toLocaleString()}</span></button>
               </div>
               {tree.map((a) => (
-                <div key={a.email} className="vt-acct">
-                  <div className={`vt-node acct ${at === `${a.email}|` ? 'on' : ''}`}><span className="vt-fold" />
-                    <button className="vt-node-btn" onClick={() => pick(`${a.email}|`)}><span className="grow ellipsis"><b>{a.email}</b></span><span className="vt-n">{a.total.toLocaleString()}</span></button>
+                <div key={a.email} className="vt-acct" style={{ '--ac': kind(a.email).color } as any}>
+                  <div className={`vt-node acct ${at === `${a.email}|` ? 'on' : ''}`} style={{ '--ac': kind(a.email).color } as any}>
+                    <button className="vt-node-btn" onClick={() => pick(`${a.email}|`)}><Badge k={kind(a.email)} big /><span className="grow vt-acct-name"><b className="ellipsis">{kind(a.email).label}</b><small className="ellipsis">{a.email}</small></span><span className="vt-n">{a.total.toLocaleString()}</span></button>
                   </div>
                   <Tree nodes={a.nodes} at={at} open={open} onPick={(n) => pick(n.key)} onFold={fold} />
                 </div>
@@ -225,10 +238,10 @@ export function VaultSheet({ prefs, onClose }: { prefs: Settings; onClose: () =>
                 <div key={g.month} className="vt-month">
                   <h4>{g.month}</h4>
                   {g.rows.map((r) => (
-                    <button key={r.id} className={`vt-row ${read?.id === r.id ? 'on' : ''}`} onClick={() => setRead(r)}>
-                      <span className="vt-row-top"><b className="grow ellipsis">{r.from_name || r.from_addr}</b><span className="muted small">{dayOf(r.sent_at)}</span></span>
+                    <button key={r.id} className={`vt-row ${read?.id === r.id ? 'on' : ''}`} style={{ '--ac': kind(r.email).color } as any} onClick={() => setRead(r)}>
+                      <span className="vt-row-top"><Badge k={kind(r.email)} /><b className="grow ellipsis">{r.from_name || r.from_addr}</b><span className="muted small">{dayOf(r.sent_at)}</span></span>
                       <span className="vt-row-subj">{r.has_files && <Icon name="clip" size={11} />}<span className="ellipsis">{r.subject || '—'}</span></span>
-                      {!path && <span className="vt-row-where muted small ellipsis">{email ? '' : `${r.email} · `}{leaf(r.folder)}</span>}
+                      {!path && <span className="vt-row-where muted small ellipsis">{email ? '' : `${kind(r.email).label} · `}{leaf(r.folder)}</span>}
                     </button>
                   ))}
                 </div>
@@ -236,7 +249,7 @@ export function VaultSheet({ prefs, onClose }: { prefs: Settings; onClose: () =>
               {rows && rows.length < total && <div className="vt-morebox"><button className="pill" onClick={() => load(rows.length)}>{t.vt_more}</button></div>}
             </section>
             <section className="vt-pane">
-              {read ? <Reader key={read.id} row={read} prefs={prefs} /> : <div className="vt-empty muted"><Icon name="vault" size={40} /><span>{t.vt_pick}</span></div>}
+              {read ? <Reader key={read.id} row={read} prefs={prefs} k={kind(read.email)} /> : <div className="vt-empty muted"><Icon name="vault" size={40} /><span>{t.vt_pick}</span></div>}
             </section>
           </div>
         )}
