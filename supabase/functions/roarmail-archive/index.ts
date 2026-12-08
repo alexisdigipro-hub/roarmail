@@ -84,7 +84,7 @@ async function forLive(b: any) {
       job_id: job.id, user_id: job.user_id, account_id: job.account_id, email: job.email, folder: String(r.folder).slice(0, 500), uid: Number(r.uid),
       msgid: r.msgid ? String(r.msgid).slice(0, 900) : null, subject: String(r.subject || '').slice(0, 900), from_name: String(r.from_name || '').slice(0, 300),
       from_addr: String(r.from_addr || '').slice(0, 320), to_addr: String(r.to_addr || '').slice(0, 900), sent_at: r.sent_at || null, size: Number(r.size) || 0,
-      has_files: !!r.has_files, seen: !!r.seen, pc_fileid: Number(r.pc_fileid) || null, pc_path: r.pc_path ? String(r.pc_path).slice(0, 1000) : null,
+      has_files: !!r.has_files, seen: !!r.seen, flagged: !!r.flagged, pc_fileid: Number(r.pc_fileid) || null, pc_path: r.pc_path ? String(r.pc_path).slice(0, 1000) : null,
       sha1: r.sha1 ? String(r.sha1).slice(0, 40) : null, state: r.state === 'saved' ? 'saved' : 'failed', error: r.error ? String(r.error).slice(0, 300) : null,
     }))
     const { error } = await sb.from('roarmail_archive').upsert(rows, { onConflict: 'user_id,account_id,folder,uid' })
@@ -117,15 +117,26 @@ async function forHub(b: any) {
     return { jobs: data || [] }
   }
   if (b.action === 'list') {
-    const cols = 'id, email, folder, subject, from_name, from_addr, to_addr, sent_at, size, has_files, seen, pc_fileid, state'
+    const cols = 'id, email, folder, subject, from_name, from_addr, to_addr, sent_at, size, has_files, seen, flagged, pc_fileid, state'
     let q = sb.from('roarmail_archive').select(cols, { count: 'exact' }).in('state', ['saved', 'deleted']).not('pc_fileid', 'is', null)
     if (b.email) q = q.eq('email', String(b.email))
     if (b.folder) q = q.eq('folder', String(b.folder))
     if (b.year) { const y = Number(b.year); q = q.gte('sent_at', `${y}-01-01`).lt('sent_at', `${y + 1}-01-01`) }
     if (b.files) q = q.eq('has_files', true)
+    // RoarMail's filters (Alex, 8 Dec: "the filters we have in RoarMail, in the Mail Archive too")
+    if (b.unread) q = q.eq('seen', false)
+    if (b.starred) q = q.eq('flagged', true)
+    if (b.from) q = q.eq('from_addr', String(b.from))
+    if (b.day && /^\d{4}-\d{2}-\d{2}$/.test(String(b.day))) { const d = new Date(`${b.day}T00:00:00Z`); q = q.gte('sent_at', d.toISOString()).lt('sent_at', new Date(d.getTime() + 864e5).toISOString()) }
+    if (b.threads) q = q.or('subject.ilike.re:%,subject.ilike.fw:%,subject.ilike.fwd:%,subject.ilike.απ:%,subject.ilike.σχετ:%,subject.ilike.aw:%')
+    const PROMO = 'from_addr.ilike.%noreply%,from_addr.ilike.%no-reply%,from_addr.ilike.%newsletter%,from_addr.ilike.%marketing%,from_addr.ilike.%mailer%,from_addr.ilike.%notification%,from_addr.ilike.%news@%,from_addr.ilike.%promo%,from_addr.ilike.%offers%,from_addr.ilike.%deals%'
+    if (b.promos === 'only') q = q.or(PROMO)
+    if (b.promos === 'hide') for (const w of ['noreply', 'no-reply', 'newsletter', 'marketing', 'mailer', 'notification', 'news@', 'promo', 'offers', 'deals']) q = q.not('from_addr', 'ilike', `%${w}%`)
     const words = String(b.q || '').replace(/[%,()*\\]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 5)
     for (const w of words) q = q.or(`subject.ilike.%${w}%,from_name.ilike.%${w}%,from_addr.ilike.%${w}%,to_addr.ilike.%${w}%`)
     const off = Math.max(0, Number(b.offset) || 0), n = Math.min(200, Number(b.limit) || 80)
+    const by = ({ sender: 'from_name', subject: 'subject', size: 'size' } as any)[String(b.sort || '')] || 'sent_at'
+    if (by !== 'sent_at') q = q.order(by, { ascending: by !== 'size' ? !b.oldest : !!b.oldest, nullsFirst: false })
     const { data, count, error } = await q.order('sent_at', { ascending: !!b.oldest, nullsFirst: false }).range(off, off + n - 1)
     if (error) return { error: error.message }
     return { rows: data || [], total: count || 0 }

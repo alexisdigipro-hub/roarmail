@@ -64,3 +64,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.roarmail_archive_years() from public, anon, authenticated;
 grant execute on function public.roarmail_archive_years() to authenticated, service_role;
+
+-- starred on the server when it was copied (8 Dec 2026, for the Starred filter)
+alter table public.roarmail_archive add column if not exists flagged boolean not null default false;
