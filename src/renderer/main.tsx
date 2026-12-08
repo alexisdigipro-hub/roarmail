@@ -42,5 +42,5 @@ class Guard extends Component<{ children: ReactNode }, { broke: string }> {
 // a message being written in its own window (index.html#compose=<id>), else the whole app
 const composeId = (location.hash.match(/^#compose=([0-9a-f]+)$/) || [])[1]
 // Settings, Files, Contacts or Statistics in its own window (index.html#panel=<kind>&id=<id>)
-const panel = location.hash.match(/^#panel=(settings|files|contacts|stats|vault)&id=([0-9a-f]+)$/)
+const panel = location.hash.match(/^#panel=(settings|files|contacts|stats)&id=([0-9a-f]+)$/)
 createRoot(document.getElementById('root')!).render(<Guard>{composeId ? <ComposeWindow id={composeId} /> : panel ? <Suspense fallback={<div className="boot" />}><PanelWindow kind={panel[1] as PanelKind} id={panel[2]} /></Suspense> : <App />}</Guard>)

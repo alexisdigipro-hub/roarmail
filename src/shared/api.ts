@@ -548,8 +548,6 @@ export interface MailApi {
   syncEverything(accountId: string): Promise<number>
   /** Statistics: mailbox fullness on the server, messages, senders, attachments, the biggest messages */
   stats(accountId: string): Promise<MailStats>
-  /** Vault (8 Dec 2026): the old mail kept in pCloud, through the Roar Account; ops years, jobs, list, get, save */
-  vault?(op: 'years' | 'jobs' | 'list' | 'get' | 'save', args?: Record<string, unknown>): Promise<any>
   /** every message of the folder, not only the recent ones the first sync takes */
   syncFolderAll(folderId: string): Promise<number>
   /** the unified folders (All Inboxes, All Sent, All Trash…): every switched-on account's folder of that role together */
@@ -693,7 +691,7 @@ export interface MailApi {
   /** a new message in a window of its own (3 Nov 2026; the desktop app only, the web demo keeps it in the window) */
   composeWindow?(seed: unknown): Promise<void>
   /** Settings, Files, Contacts, Statistics in a window of their own; the seed is where to start */
-  panelWindow?(kind: 'settings' | 'files' | 'contacts' | 'stats' | 'vault', seed?: unknown): Promise<void>
+  panelWindow?(kind: 'settings' | 'files' | 'contacts' | 'stats', seed?: unknown): Promise<void>
   /** from a panel window: the main window does it */
   toMain?(action: PanelAction): Promise<void>
   composeSeed?(id: string): Promise<unknown>

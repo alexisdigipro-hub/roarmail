@@ -18,7 +18,7 @@ export const NEWS: Release[] = [
     date: '2026-12-08',
     sections: [
       { where: 'all', items: [
-        { en: 'Vault has the filters of your mail list: unread, starred, with attachments, conversations, promotions, one day, sort, and all mail with a sender.', el: 'Το Vault έχει τα φίλτρα της λίστας σου: αδιάβαστα, με αστέρι, με συνημμένα, συζητήσεις, προωθητικά, μια μέρα, ταξινόμηση, και όλη η αλληλογραφία με έναν αποστολέα.' },
+        { en: 'Vault is gone: the old mail kept in pCloud is read and managed in TML Hub, Mail Archive.', el: 'Το Vault έφυγε: το παλιό mail στο pCloud το διαβάζεις και το διαχειρίζεσαι στο TML Hub, Mail Archive.' },
       ] },
     ],
   },

@@ -59,12 +59,8 @@ which checks it against the IMAP server and keeps it in Supabase Vault (`supabas
 read only by its owner and never with the secret). RoarMe's ROARMAIL folder then reads that account's mail over IMAP
 through the function, on any device. Mail is not stored in the cloud. Remove from RoarMe deletes the secret.
 
-## Vault (1.0.2, 8 Dec 2026)
+## The old mail (8 Dec 2026)
 
 The old mail RoarMail Archive took off the servers (everything before 2026) lives in Alex's pCloud, one checked .eml
-each, under "/RoarMail Archive/<account>/<folder>/<year>/". The gold button in the left column opens Vault
-(src/renderer/components/Vault.tsx, its own window like Statistics): every account with its folders as they were on the
-server, subfolders folded under their parent; the years as a timeline; the mails by month; search; the mail opened with
-the same sealed body as any mail (Viewer's Body); attachments saved like any other. Read through the Roar Account
-(main/index.ts mail:vault: the index from roarmail_archive with RLS, a mail through the Edge Function roarmail-archive).
-Nothing is kept on the computer. The same archive is in the TML Hub (Mail Archive).
+each, under "/RoarMail Archive/<account>/<folder>/<year>/". It is read and managed in the TML Hub (Mail Archive).
+RoarMail had a Vault window for it in 1.0.2; Alex took it out on 8 Dec ("not needed, the hub is enough").
