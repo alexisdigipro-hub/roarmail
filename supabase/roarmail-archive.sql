@@ -67,3 +67,17 @@ grant execute on function public.roarmail_archive_years() to authenticated, serv
 
 -- starred on the server when it was copied (8 Dec 2026, for the Starred filter)
 alter table public.roarmail_archive add column if not exists flagged boolean not null default false;
+
+-- where a mail shows after it was moved in the archive (8 Dec 2026). folder stays the server's own folder, which the
+-- delete step needs (uid is per folder); vfolder is only where it is shown and kept in pCloud.
+alter table public.roarmail_archive add column if not exists vfolder text;
+create or replace function public.roarmail_archive_years()
+returns table (email text, folder text, year int, n bigint)
+language sql stable security definer set search_path = public as $$
+  select email, coalesce(vfolder, folder), coalesce(extract(year from sent_at)::int, 0) as year, count(*)
+  from public.roarmail_archive where state in ('saved', 'deleted') and pc_fileid is not null
+    and (auth.role() = 'service_role' or user_id = auth.uid())
+  group by 1, 2, 3 order by 1, 2, 3 desc
+$$;
+revoke all on function public.roarmail_archive_years() from public, anon, authenticated;
+grant execute on function public.roarmail_archive_years() to authenticated, service_role;

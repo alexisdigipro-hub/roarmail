@@ -117,10 +117,10 @@ async function forHub(b: any) {
     return { jobs: data || [] }
   }
   if (b.action === 'list') {
-    const cols = 'id, email, folder, subject, from_name, from_addr, to_addr, sent_at, size, has_files, seen, flagged, pc_fileid, state'
+    const cols = 'id, email, folder, vfolder, subject, from_name, from_addr, to_addr, sent_at, size, has_files, seen, flagged, pc_fileid, state'
     let q = sb.from('roarmail_archive').select(cols, { count: 'exact' }).in('state', ['saved', 'deleted']).not('pc_fileid', 'is', null)
     if (b.email) q = q.eq('email', String(b.email))
-    if (b.folder) q = q.eq('folder', String(b.folder))
+    if (b.folder) { const fo = String(b.folder).replace(/["\\]/g, ''); q = q.or(`vfolder.eq."${fo}",and(vfolder.is.null,folder.eq."${fo}")`) }
     if (b.year) { const y = Number(b.year); q = q.gte('sent_at', `${y}-01-01`).lt('sent_at', `${y + 1}-01-01`) }
     if (b.files) q = q.eq('has_files', true)
     // RoarMail's filters (Alex, 8 Dec: "the filters we have in RoarMail, in the Mail Archive too")
@@ -151,6 +151,27 @@ async function forHub(b: any) {
     if (!data) return { error: 'not found' }
     await sb.from('roarmail_archive').delete().eq('id', id)
     return { ok: true, fileid: data.pc_fileid }
+  }
+  // managing the archive from the hub (Alex, 8 Dec: "select, move, delete, everything RoarMail has for managing mail")
+  if (b.action === 'rowsOf') {
+    const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 500).map(Number)
+    const { data } = await sb.from('roarmail_archive').select('id, pc_fileid, folder, vfolder, email, sent_at, pc_path').in('id', ids)
+    return { rows: data || [] }
+  }
+  if (b.action === 'mark') {
+    const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 1000).map(Number)
+    const patch: any = {}
+    if (typeof b.seen === 'boolean') patch.seen = b.seen
+    if (typeof b.flagged === 'boolean') patch.flagged = b.flagged
+    if (!ids.length || !Object.keys(patch).length) return { error: 'nothing to change' }
+    for (let i = 0; i < ids.length; i += 200) await sb.from('roarmail_archive').update(patch).in('id', ids.slice(i, i + 200))
+    return { ok: true }
+  }
+  if (b.action === 'moved') {
+    // one file moved in pCloud by the hub: the index follows (folder, account, path)
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, 100)
+    for (const it of items) await sb.from('roarmail_archive').update({ vfolder: String(it.folder).slice(0, 500), pc_path: it.pc_path ? String(it.pc_path).slice(0, 1000) : null }).eq('id', Number(it.id))
+    return { ok: true }
   }
   if (b.action === 'row') {
     const { data } = await sb.from('roarmail_archive').select('id, pc_fileid, folder, email, sent_at').eq('id', Number(b.id)).maybeSingle()
@@ -209,7 +230,7 @@ Deno.serve(async (req) => {
         return reply({ name: a.filename || 'attachment', mime: a.mimeType, b64: b64(new Uint8Array(a.content)) })
       }
       const ads = (l: any[]) => (l || []).map((a: any) => ({ name: a.name || '', address: a.address || '' }))
-      return reply({ id: row.id, folder: row.folder, subject: p.subject || '', date: p.date || row.sent_at, from: p.from ? { name: p.from.name || '', address: p.from.address || '' } : null, to: ads(p.to as any), cc: ads(p.cc as any), html, text: p.text || '', files })
+      return reply({ id: row.id, folder: row.vfolder || row.folder, subject: p.subject || '', date: p.date || row.sent_at, from: p.from ? { name: p.from.name || '', address: p.from.address || '' } : null, to: ads(p.to as any), cc: ads(p.cc as any), html, text: p.text || '', files })
     }
     return reply({ error: 'unknown action' }, 400)
   } catch (e) { return reply({ error: String((e as Error).message || e).slice(0, 300) }, 502) }

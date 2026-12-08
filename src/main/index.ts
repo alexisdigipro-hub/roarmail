@@ -942,10 +942,10 @@ app.whenReady().then(() => {
     if (op === 'years') { const { data, error } = await acc.sb.rpc('roarmail_archive_years'); if (error) throw new Error(error.message); return data || [] }
     if (op === 'jobs') return (await vaultFn(acc.token, { action: 'jobs' })).jobs || []
     if (op === 'list') {
-      let q = acc.sb.from('roarmail_archive').select('id, email, folder, subject, from_name, from_addr, to_addr, sent_at, size, has_files, seen, flagged', { count: 'exact' })
+      let q = acc.sb.from('roarmail_archive').select('id, email, folder, vfolder, subject, from_name, from_addr, to_addr, sent_at, size, has_files, seen, flagged', { count: 'exact' })
         .in('state', ['saved', 'deleted']).not('pc_fileid', 'is', null)
       if (a.email) q = q.eq('email', String(a.email))
-      if (a.folder) q = q.eq('folder', String(a.folder))
+      if (a.folder) { const fo = String(a.folder).replace(/["\\]/g, ''); q = q.or(`vfolder.eq."${fo}",and(vfolder.is.null,folder.eq."${fo}")`) }
       if (a.year) { const y = Number(a.year); q = q.gte('sent_at', `${y}-01-01`).lt('sent_at', `${y + 1}-01-01`) }
       if (a.month) { const y = Number(a.year), m = Number(a.month); const to = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; q = q.gte('sent_at', `${y}-${String(m).padStart(2, '0')}-01`).lt('sent_at', to) }
       if (a.files) q = q.eq('has_files', true)
@@ -962,7 +962,7 @@ app.whenReady().then(() => {
       const off = Math.max(0, Number(a.offset) || 0)
       const { data, count, error } = await q.order('sent_at', { ascending: !!a.oldest, nullsFirst: false }).range(off, off + 99)
       if (error) throw new Error(error.message)
-      return { rows: data || [], total: count || 0 }
+      return { rows: (data || []).map((r: any) => ({ ...r, folder: r.vfolder || r.folder })), total: count || 0 }
     }
     if (op === 'get') return vaultFn(acc.token, { action: 'get', id: Number(a.id) })
     if (op === 'save') {
