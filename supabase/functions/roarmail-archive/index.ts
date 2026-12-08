@@ -104,6 +104,8 @@ async function forLive(b: any) {
       for (const r of data || []) {
         if (r.msgid) keys.push('m:' + String(r.msgid).trim().toLowerCase())
         keys.push(`f:${r.sent_at ? new Date(r.sent_at).toISOString().slice(0, 19) : ''}|${String(r.from_addr || '').toLowerCase()}|${String(r.subject || '').trim().toLowerCase()}|${r.size}`)
+        // and the date to the second with the subject's letters only (mails kept as PDFs have no Message-ID or sender)
+        if (r.sent_at) keys.push(`d:${new Date(r.sent_at).toISOString().slice(0, 19)}|${String(r.subject || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '')}`)
       }
       if (!data || data.length < 1000) break
     }

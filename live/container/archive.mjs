@@ -255,7 +255,7 @@ async function vaultCall(vault, key, action, q = {}) {
   if (!r.ok || j.error) throw new Error(j.error || `vault ${r.status}`)
   return j
 }
-async function zipEntries(url, size) {
+async function zipEntries(url, size, all = false) {
   const range = async (a, b) => { const r = await fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` } }); if (r.status !== 206 && r.status !== 200) throw new Error(`pCloud ${r.status}`); return Buffer.from(await r.arrayBuffer()) }
   const tail = await range(Math.max(0, size - 65558), size)
   let e = -1
@@ -277,7 +277,7 @@ async function zipEntries(url, size) {
       if (id === 1) { let r = q + 4; if (plain === 0xffffffff) { plain = Number(cd.readBigUInt64LE(r)); r += 8 } if (comp === 0xffffffff) { comp = Number(cd.readBigUInt64LE(r)); r += 8 } if (off === 0xffffffff) { off = Number(cd.readBigUInt64LE(r)) } }
       q += 4 + sz
     }
-    if (/\.eml$/i.test(name) && !/(^|\/)__MACOSX\/|(^|\/)\._/.test(name)) out.push({ name, method, comp, plain, off })
+    if ((all ? !name.endsWith('/') : /\.eml$/i.test(name)) && !/(^|\/)__MACOSX\/|(^|\/)\._|\.DS_Store$|(^|\/)Icon\r$/.test(name)) out.push({ name, method, comp, plain, off })
     p += 46 + nl + xl + cl
   }
   return { range, entries: out }
@@ -307,6 +307,25 @@ async function runImport({ job, key, vault }) {
         const dir = parts.length > 2 ? parts[parts.length - 2] : (src.folder || parts[0] || 'INBOX')
         list.push({ si, en, folder: FOLDER_NAMES[dir.toLowerCase()] || dir, name: parts[parts.length - 1] })
       }
+    } else if (src.pdfzip) {
+      // Gmail kept as PDFs (8 Dec 2026, Alex's alexisdigipro@gmail.com backup): <account>/<folder…>/YYYY/MM/"YYYY-MM-DD HH.MM.SSZ  Subject.pdf",
+      // its attachments in "<same name> (attachments)/". Each PDF becomes one .eml with the PDF and its attachments inside.
+      const l = await vaultCall(vault, key, 'link', { fileid: src.pdfzip })
+      const z = await zipEntries(l.url, Number(l.size), true)
+      zipCtx[si] = z.range
+      const att = new Map()
+      for (const en of z.entries) {
+        const m = en.name.match(/^(.*) \(attachments\)\/(.+)$/)
+        if (m) { if (!att.has(m[1])) att.set(m[1], []); att.get(m[1]).push(en) }
+      }
+      for (const en of z.entries) {
+        if (!/\.pdf$/i.test(en.name) || / \(attachments\)\//.test(en.name)) continue
+        const parts = en.name.split('/')
+        const fparts = parts.slice(1, -3)
+        const dir = fparts.join('/')
+        const folder = /sent/i.test(dir) ? 'Sent' : /^inbox$/i.test(dir) ? 'INBOX' : (fparts[fparts.length - 1] || 'INBOX').replace(/^\[Gmail\]\/?/, '')
+        list.push({ si, en, pdf: true, att: att.get(en.name.replace(/\.pdf$/i, '')) || [], folder, name: parts[parts.length - 1] })
+      }
     } else if (src.file) list.push({ si, file: src.file, folder: FOLDER_NAMES[String(src.folder || '').toLowerCase()] || src.folder || 'INBOX', name: src.name || '' })
   }
   const total = list.length
@@ -327,15 +346,29 @@ async function runImport({ job, key, vault }) {
           src = await zipRead(zipCtx[it.si], it.en)
         }
       } else src = await vaultCall(vault, key, 'get', { fileid: it.file })
+      if (it.pdf) {
+        const read = async (en) => { try { return await zipRead(zipCtx[it.si], en) } catch { const l = await vaultCall(vault, key, 'link', { fileid: imp.sources[it.si].pdfzip }); zipCtx[it.si] = (await zipEntries(l.url, Number(l.size), true)).range; return zipRead(zipCtx[it.si], en) } }
+        const m = it.name.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d)Z\s+(.*)\.pdf$/i)
+        const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null
+        let subj = (m ? m[7] : it.name.replace(/\.pdf$/i, '')).trim()
+        // the backup turned "Re: Fwd: X" into "Re  Fwd  X": put the colons back on the usual prefixes
+        for (let k = 0; k < 4; k++) subj = subj.replace(/^((?:(?:re|fwd?|απ|σχετ|ynt|aw|wg|tr): )*)(re|fwd?|απ|σχετ|ynt|aw|wg|tr)\s{1,2}(?=\S)/iu, '$1$2: ')
+        const sent = it.folder === 'Sent'
+        const att = []
+        for (const a of it.att) { let fn = a.name.split('/').pop(); try { fn = decodeURIComponent(fn) } catch {} att.push({ fn, bytes: await read(a) }) }
+        src = pdfMail({ subject: subj, date: d, sent, account: job.email, pdfName: it.name, pdf: await read(it.en), att })
+      }
       const p = await PostalMime.parse(src)
       const d = p.date ? new Date(p.date) : null
       const valid = !!d && !isNaN(d.getTime())
       const from = p.from || {}
       const k1 = p.messageId ? `m:${String(p.messageId).trim().toLowerCase()}` : null
       const k2 = `f:${valid ? d.toISOString().slice(0, 19) : ''}|${String(from.address || '').toLowerCase()}|${String(p.subject || '').trim().toLowerCase()}|${src.length}`
-      if ((k1 && known.has(k1)) || known.has(k2)) { st.dup++; continue }
+      const k3 = valid ? `d:${d.toISOString().slice(0, 19)}|${normSubj(p.subject)}` : null
+      if ((k1 && known.has(k1)) || known.has(k2) || (k3 && known.has(k3))) { st.dup++; continue }
       if (k1) known.add(k1)
       known.add(k2)
+      if (k3) known.add(k3)
       const parts = [job.email, it.folder, valid ? String(d.getUTCFullYear()) : 'Undated']
       const name = `${valid ? d.toISOString().slice(0, 16).replace('T', ' ').replace(':', '') : 'undated'} ${clean(from.name || from.address, 40)} - ${clean(p.subject, 70) || 'No subject'} [i${st.uid + 1}].eml`
       const sum = sha1(src)
@@ -363,4 +396,36 @@ async function runImport({ job, key, vault }) {
     if (rows.length >= 25 || Date.now() - since > 20e3) { await flush(false); since = Date.now() }
   }
   await flush(true)
+}
+
+const normSubj = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '')
+const b64lines = (buf) => buf.toString('base64').replace(/.{76}/g, '$&\r\n')
+const encWord = (s) => /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`
+const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', mp3: 'audio/mpeg', mp4: 'video/mp4', mov: 'video/quicktime', wav: 'audio/wav', zip: 'application/zip', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt: 'text/plain', ics: 'text/calendar', htm: 'text/html' }
+/** an .eml made from a mail kept as a PDF: the PDF and the mail's attachments ride inside it */
+function pdfMail({ subject, date, sent, account, pdfName, pdf, att }) {
+  const B = 'rm-' + crypto.randomBytes(12).toString('hex')
+  const id = crypto.createHash('sha1').update(account + '|' + pdfName).digest('hex')
+  const me = `Alex Konstantinidis <${account}>`
+  const lines = [
+    `From: ${sent ? me : encWord('Gmail backup (PDF)') + ' <>'}`,
+    ...(sent ? [] : [`To: ${me}`]),
+    `Subject: ${encWord(subject || 'No subject')}`,
+    ...(date ? [`Date: ${date.toUTCString().replace('GMT', '+0000')}`] : []),
+    `Message-ID: <pdf-${id}@roarmail.import>`,
+    'X-RoarMail-Import: pdf',
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/mixed; boundary="${B}"`, '',
+    `--${B}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '',
+    b64lines(Buffer.from(`<p style="font:15px system-ui,sans-serif;color:#555">This mail was kept as a PDF in Gmail's backup. Open <b>${pdfName.replace(/[<>&]/g, '')}</b> below to read it${att.length ? `, with its ${att.length} attachment${att.length > 1 ? 's' : ''}` : ''}.</p>`)),
+  ]
+  const part = (fn, bytes) => {
+    const ext = (fn.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase()
+    const n = encWord(fn).replace(/"/g, '')
+    lines.push(`--${B}`, `Content-Type: ${MIME[ext] || 'application/octet-stream'}; name="${n}"`, `Content-Disposition: attachment; filename="${n}"`, 'Content-Transfer-Encoding: base64', '', b64lines(bytes))
+  }
+  part(pdfName, pdf)
+  for (const a of att) part(a.fn, a.bytes)
+  lines.push(`--${B}--`, '')
+  return Buffer.from(lines.join('\r\n'))
 }

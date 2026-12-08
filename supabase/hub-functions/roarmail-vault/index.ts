@@ -142,6 +142,7 @@ Deno.serve(async (req) => {
       const cv = new DataView(cd.buffer), dec = new TextDecoder()
       const ext: Record<string, { n: number; bytes: number }> = {}
       const sample: any[] = []
+      const skipExt = u.searchParams.get('skip') || '', from = Number(u.searchParams.get('from')) || 0
       let p = 0, n = 0
       while (p + 46 <= cd.length && cv.getUint32(p, true) === 0x02014b50) {
         const nl = cv.getUint16(p + 28, true), xl = cv.getUint16(p + 30, true), cl = cv.getUint16(p + 32, true)
@@ -151,7 +152,7 @@ Deno.serve(async (req) => {
         if (!name.endsWith('/') && !/(^|\/)__MACOSX\/|\/\._|\.DS_Store$/.test(name)) {
           const k = (name.match(/\.([a-z0-9]{1,8})$/i)?.[1] || '(none)').toLowerCase()
           ext[k] = ext[k] || { n: 0, bytes: 0 }; ext[k].n++; ext[k].bytes += us
-          if (sample.length < 60) sample.push({ name, size: us })
+          if (sample.length < 60 && (!skipExt || k !== skipExt) && n >= from) sample.push({ name, size: us })
           n++
         }
         p += 46 + nl + xl + cl
