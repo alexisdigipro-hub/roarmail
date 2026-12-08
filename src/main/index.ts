@@ -76,7 +76,7 @@ const COMPOSE_FILE = () => path.join(app.getPath('userData'), 'compose.json')
  * they ask of the main window (show someone's mail, add an account) goes to it as a panelAction event.
  */
 const PANEL_SIZE: Record<string, { width: number; height: number }> = {
-  settings: { width: 1000, height: 740 }, files: { width: 1180, height: 800 }, contacts: { width: 1180, height: 800 }, stats: { width: 920, height: 720 }, vault: { width: 1240, height: 820 },
+  settings: { width: 1000, height: 740 }, files: { width: 1180, height: 800 }, contacts: { width: 1180, height: 800 }, stats: { width: 920, height: 720 },
 }
 const panelWins = new Map<string, BrowserWindow>()
 const PANEL_FILE = () => path.join(app.getPath('userData'), 'panels.json')
@@ -925,62 +925,6 @@ app.whenReady().then(() => {
     const over = senderWin(e)
     if (process.platform === 'darwin' && over) over.previewFile(file, a.filename)
     else await shell.openPath(file)
-  })
-  // Vault (Alex, 8 Dec 2026): the old mail RoarMail Archive took off the servers into his pCloud, read through the Roar
-  // Account. The index is RoarMe's roarmail_archive (only one's own rows, RLS); a mail and its files come through the
-  // Edge Function roarmail-archive, which fetches the .eml from pCloud. Nothing of it is kept on this computer.
-  const VAULT_FN = 'https://bzmjhbnwhdwmncxkqkdl.supabase.co/functions/v1/roarmail-archive'
-  const vaultFn = async (token: string, body: unknown) => {
-    const r = await fetch(VAULT_FN, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    const j = await r.json().catch(() => ({})) as any
-    if (!r.ok || j.error) throw new Error(j.error || `vault ${r.status}`)
-    return j
-  }
-  handle('mail:vault', async (_e, op, a: any = {}) => {
-    const acc = await roarme.account()
-    if (!acc) throw new Error('signin')
-    if (op === 'years') { const { data, error } = await acc.sb.rpc('roarmail_archive_years'); if (error) throw new Error(error.message); return data || [] }
-    if (op === 'jobs') return (await vaultFn(acc.token, { action: 'jobs' })).jobs || []
-    if (op === 'list') {
-      let q = acc.sb.from('roarmail_archive').select('id, email, folder, vfolder, subject, from_name, from_addr, to_addr, sent_at, size, has_files, seen, flagged', { count: 'exact' })
-        .in('state', ['saved', 'deleted']).not('pc_fileid', 'is', null)
-      if (a.email) q = q.eq('email', String(a.email))
-      if (a.folder) { const fo = String(a.folder).replace(/["\\]/g, ''); q = q.or(`vfolder.eq."${fo}",and(vfolder.is.null,folder.eq."${fo}")`) }
-      if (a.year) { const y = Number(a.year); q = q.gte('sent_at', `${y}-01-01`).lt('sent_at', `${y + 1}-01-01`) }
-      if (a.month) { const y = Number(a.year), m = Number(a.month); const to = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; q = q.gte('sent_at', `${y}-${String(m).padStart(2, '0')}-01`).lt('sent_at', to) }
-      if (a.files) q = q.eq('has_files', true)
-      // RoarMail's filters in the Vault too (Alex, 8 Dec 2026)
-      if (a.unread) q = q.eq('seen', false)
-      if (a.starred) q = q.eq('flagged', true)
-      if (a.from) q = q.eq('from_addr', String(a.from))
-      if (a.day && /^\d{4}-\d{2}-\d{2}$/.test(String(a.day))) { const d = new Date(`${a.day}T00:00:00`); q = q.gte('sent_at', d.toISOString()).lt('sent_at', new Date(d.getTime() + 864e5).toISOString()) }
-      if (a.threads) q = q.or('subject.ilike.re:%,subject.ilike.fw:%,subject.ilike.fwd:%,subject.ilike.απ:%,subject.ilike.σχετ:%,subject.ilike.aw:%')
-      if (a.promos) q = q.or(['noreply', 'no-reply', 'newsletter', 'marketing', 'mailer', 'notification', 'news@', 'promo', 'offers', 'deals'].map((w) => `from_addr.ilike.%${w}%`).join(','))
-      const by = ({ sender: 'from_name', subject: 'subject', size: 'size' } as Record<string, string>)[String(a.sort || '')]
-      if (by) q = q.order(by, { ascending: by !== 'size' ? !a.oldest : !!a.oldest, nullsFirst: false })
-      for (const w of String(a.q || '').replace(/[%,()*\\]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 5)) q = q.or(`subject.ilike.%${w}%,from_name.ilike.%${w}%,from_addr.ilike.%${w}%,to_addr.ilike.%${w}%`)
-      const off = Math.max(0, Number(a.offset) || 0)
-      const { data, count, error } = await q.order('sent_at', { ascending: !!a.oldest, nullsFirst: false }).range(off, off + 99)
-      if (error) throw new Error(error.message)
-      return { rows: (data || []).map((r: any) => ({ ...r, folder: r.vfolder || r.folder })), total: count || 0 }
-    }
-    if (op === 'get') return vaultFn(acc.token, { action: 'get', id: Number(a.id) })
-    if (op === 'save') {
-      const f = await vaultFn(acc.token, { action: 'get', id: Number(a.id), file: Number(a.file) })
-      const content = Buffer.from(String(f.b64 || ''), 'base64')
-      const name = String(f.name || 'attachment').replace(/[\\/:*?"<>|]+/g, ' ')
-      const dir = mail.settings().downloadsFolder
-      if (dir && fs.existsSync(dir)) {
-        const ext = path.extname(name), base = path.basename(name, ext)
-        let file = path.join(dir, name)
-        for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} ${i}${ext}`)
-        fs.writeFileSync(file, content); markDownloaded(file); return file
-      }
-      const r = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow() || win!, { defaultPath: path.join(app.getPath('downloads'), name) })
-      if (r.canceled || !r.filePath) return null
-      fs.writeFileSync(r.filePath, content); markDownloaded(r.filePath); return r.filePath
-    }
-    throw new Error('unknown')
   })
   // Settings > General > Downloads folder: saved straight there (a free name), or asked every time
   handle('mail:saveAttachment', async (_e, id) => {
