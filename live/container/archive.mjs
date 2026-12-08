@@ -16,6 +16,43 @@ const sha1 = (b) => crypto.createHash('sha1').update(b).digest('hex')
 // there; an expunge from All Mail alone would leave it in Trash or under its labels, depending on the account's setting.
 const isGmail = (cfg) => /(^|\.)(gmail|googlemail)\.com$/i.test(String(cfg.imap_host || ''))
 
+// ---- a zip with a password (PKWARE's classic encryption, stored, no compression), for the few mails pCloud's own
+// filter turns away (Alex, 8 Dec 2026: five "Malware Abuse" mails of 2019): the files go in sealed, so no filter on the
+// way can read them; the password opens them in any zip tool, Finder included. No library: the format is small.
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0 } return t })()
+const crcByte = (c, b) => (CRC[(c ^ b) & 0xff] ^ (c >>> 8)) >>> 0
+const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcByte(c, b); return (c ^ 0xffffffff) >>> 0 }
+function zipCrypt(data, password, crc) {
+  let k0 = 0x12345678, k1 = 0x23456789, k2 = 0x34567890
+  const upd = (b) => { k0 = crcByte(k0, b); k1 = (k1 + (k0 & 0xff)) >>> 0; k1 = (Math.imul(k1, 134775813) + 1) >>> 0; k2 = crcByte(k2, k1 >>> 24) }
+  const key = () => { const t = (k2 | 2) & 0xffff; return ((t * (t ^ 1)) >>> 8) & 0xff }
+  for (const b of Buffer.from(password, 'utf8')) upd(b)
+  const head = crypto.randomBytes(12); head[11] = crc >>> 24
+  const plain = Buffer.concat([head, data]), out = Buffer.alloc(plain.length)
+  for (let i = 0; i < plain.length; i++) { const p = plain[i]; out[i] = p ^ key(); upd(p) }
+  return out
+}
+export function makeZip(files, password) {
+  const locals = [], centrals = []
+  let off = 0
+  const now = new Date(), time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)
+  const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()
+  for (const f of files) {
+    const name = Buffer.from(f.name, 'utf8'), crc = crc32(f.data), enc = zipCrypt(f.data, password, crc)
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0801, 6); lh.writeUInt16LE(0, 8)
+    lh.writeUInt16LE(time, 10); lh.writeUInt16LE(date, 12); lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(enc.length, 18); lh.writeUInt32LE(f.data.length, 22)
+    lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(0, 28)
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0801, 8); ch.writeUInt16LE(0, 10)
+    ch.writeUInt16LE(time, 12); ch.writeUInt16LE(date, 14); ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(enc.length, 20); ch.writeUInt32LE(f.data.length, 24)
+    ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(off, 42)
+    locals.push(lh, name, enc); centrals.push(ch, name)
+    off += 30 + name.length + enc.length
+  }
+  const cd = Buffer.concat(centrals), end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16)
+  return Buffer.concat([...locals, cd, end])
+}
+
 async function ask(body) {
   const r = await fetch(`${SUPABASE_URL}/functions/v1/roarmail-archive`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-live-key': LIVE_KEY }, body: JSON.stringify(body) })
   const j = await r.json().catch(() => ({}))
@@ -133,6 +170,40 @@ async function runJob({ job, cfg, cred, key, vault }) {
       }
       const { failed } = await ask({ op: 'failed', job: job.id })
       await save({ folders, state: 'ready', note: failed ? `${failed} mails could not be copied; they stay on the server.` : null })
+      return
+    }
+    // the mails that failed (pCloud's filter turned them away) go up together in one zip with a password, are checked
+    // as the others (SHA-1 and size), and only then leave the server
+    if (job.state === 'zip') {
+      const pass = String(job.stats?.zipPass || '')
+      if (!pass) { await save({ state: 'done', note: 'No password for the zip.' }); return }
+      const { rows } = await ask({ op: 'failedRows', job: job.id })
+      const files = [], got = []
+      for (const folder of [...new Set(rows.map((r) => r.folder))]) {
+        await c.mailboxOpen(folder, { readOnly: true })
+        for (const r of rows.filter((x) => x.folder === folder)) {
+          const m = await c.fetchOne(String(r.uid), { uid: true, source: true, envelope: true }, { uid: true })
+          // the same mail as the index says, or it is left alone
+          if (!m?.source || String(m.envelope?.subject || '') !== String(r.subject || '')) continue
+          const d = r.sent_at ? new Date(r.sent_at) : null
+          files.push({ name: `${folder.replace(/\//g, ' › ')}/${d ? d.toISOString().slice(0, 10) : 'undated'} ${clean(r.subject, 70) || 'No subject'} [${r.uid}].eml`, data: m.source })
+          got.push(r)
+        }
+      }
+      if (!files.length) { await save({ state: 'done', note: 'The failed mails were not found on the server.' }); return }
+      const zip = makeZip(files, pass), sum = sha1(zip)
+      const u = new URL(vault); u.searchParams.set('action', 'put'); u.searchParams.set('parts', JSON.stringify([job.email, 'Kept in a zip'])); u.searchParams.set('name', String(job.stats?.zipName || 'Mails in a zip.zip'))
+      const r = await fetch(u, { method: 'POST', headers: { 'x-archive-key': key, 'Content-Type': 'application/zip' }, body: zip })
+      const g = await r.json().catch(() => ({}))
+      if (!r.ok || !g.ok || g.sha1 !== sum || Number(g.size) !== zip.length) { await save({ state: 'done', note: `The zip did not go up (${g.error || r.status}); the mails stay on the server.` }); return }
+      if (job.delete_ok) {
+        for (const folder of [...new Set(got.map((x) => x.folder))]) {
+          await c.mailboxOpen(folder)
+          await c.messageDelete(got.filter((x) => x.folder === folder).map((x) => x.uid).join(','), { uid: true })
+        }
+      }
+      await ask({ op: 'zipped', job: job.id, ids: got.map((x) => x.id), path: g.path, deleted: !!job.delete_ok })
+      await save({ state: 'done', note: null })
       return
     }
     if (job.state === 'delete' && job.delete_ok) {
