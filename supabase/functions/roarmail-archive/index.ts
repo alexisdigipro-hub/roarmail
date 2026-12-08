@@ -4,10 +4,10 @@
 // roarmail-vault (the pCloud token never leaves the hub project), and indexes it in roarmail_archive. Each copy is
 // checked: the SHA-1 and size pCloud reports must equal those of the mail read from the server. Only after every copy
 // is checked, and only when the job's delete_ok is set by hand (after Alex's yes), are the copied mails deleted from
-// the mail server. RoarMail Live does the work (x-live-key); the signed-in owner reads the archive (jobs, get).
+// the mail server. RoarMail Live does the work (x-live-key); the TML Hub's mail-archive reads and manages it
+// (x-archive-key). Alex, 8 Dec: the archive is seen only in the hub, so signed-in users get nothing here.
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
-import PostalMime from 'npm:postal-mime@2.4.4'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const reply = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -26,15 +26,6 @@ async function msToken(refresh: string) {
   const j = await r.json().catch(() => ({}))
   if (!r.ok || !j.access_token) throw new Error('Microsoft sign-in expired. Send this account to RoarMe again from RoarMail.')
   return { access: j.access_token as string, refresh: (j.refresh_token as string) || refresh }
-}
-const b64 = (u: Uint8Array) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s) }
-
-async function vault(action: string, body: BodyInit, q: Record<string, string> = {}) {
-  const u = new URL(VAULT); u.searchParams.set('action', action)
-  for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v)
-  const r = await fetch(u, { method: 'POST', headers: { 'x-archive-key': await key() }, body })
-  if (!r.ok && action !== 'get') throw new Error(`vault ${r.status}: ${(await r.text()).slice(0, 200)}`)
-  return r
 }
 const saveJob = (job: any, patch: any) => sb.from('roarmail_archive_jobs').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', job.id)
 
@@ -200,38 +191,5 @@ Deno.serve(async (req) => {
     if (!(await sameLive(lk))) return reply({ error: 'no' }, 401)
     try { return reply(await forLive(await req.json())) } catch (e) { return reply({ error: String((e as Error).message || e).slice(0, 300) }, 502) }
   }
-  const { data: au } = await sb.auth.getUser((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''))
-  const user = au?.user?.id
-  if (!user) return reply({ error: 'Sign in first' }, 401)
-  let b: any = {}
-  try { b = await req.json() } catch { return reply({ error: 'Bad request' }, 400) }
-  try {
-    if (b.action === 'jobs') {
-      const { data } = await sb.from('roarmail_archive_jobs').select('id, email, before, state, folders, note, updated_at').eq('user_id', user).order('created_at')
-      return reply({ jobs: data || [] })
-    }
-    if (b.action === 'get') {
-      const { data: row } = await sb.from('roarmail_archive').select('*').eq('user_id', user).eq('id', Number(b.id)).maybeSingle()
-      if (!row?.pc_fileid) return reply({ error: 'This mail is not in the archive.' }, 404)
-      const r = await vault('get', '', { fileid: String(row.pc_fileid) })
-      if (!r.ok) return reply({ error: 'pCloud did not give the mail back.' }, 502)
-      const src = new Uint8Array(await r.arrayBuffer())
-      const p = await PostalMime.parse(src)
-      let html = p.html || '', budget = 2e6
-      const files: any[] = []
-      ;(p.attachments || []).forEach((a: any, i: number) => {
-        const size = a.content?.byteLength || 0, cid = (a.contentId || '').replace(/^<|>$/g, '')
-        if (cid && html.includes(`cid:${cid}`) && size < budget && /^image\//.test(a.mimeType)) { budget -= size; html = html.split(`cid:${cid}`).join(`data:${a.mimeType};base64,${b64(new Uint8Array(a.content))}`) }
-        else files.push({ i, name: a.filename || 'attachment', mime: a.mimeType || 'application/octet-stream', size })
-      })
-      if (b.file !== undefined) {
-        const a = (p.attachments || [])[Number(b.file)]
-        if (!a) return reply({ error: 'This file is not there.' }, 404)
-        return reply({ name: a.filename || 'attachment', mime: a.mimeType, b64: b64(new Uint8Array(a.content)) })
-      }
-      const ads = (l: any[]) => (l || []).map((a: any) => ({ name: a.name || '', address: a.address || '' }))
-      return reply({ id: row.id, folder: row.vfolder || row.folder, subject: p.subject || '', date: p.date || row.sent_at, from: p.from ? { name: p.from.name || '', address: p.from.address || '' } : null, to: ads(p.to as any), cc: ads(p.cc as any), html, text: p.text || '', files })
-    }
-    return reply({ error: 'unknown action' }, 400)
-  } catch (e) { return reply({ error: String((e as Error).message || e).slice(0, 300) }, 502) }
+  return reply({ error: 'no' }, 401)
 })
