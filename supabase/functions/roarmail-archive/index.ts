@@ -42,7 +42,7 @@ async function sameLive(v: string) {
 }
 async function forLive(b: any) {
   if (b.op === 'next') {
-    const { data: jobs } = await sb.from('roarmail_archive_jobs').select('*').in('state', ['count', 'copy', 'delete']).order('created_at').limit(5)
+    const { data: jobs } = await sb.from('roarmail_archive_jobs').select('*').in('state', ['count', 'copy', 'delete', 'zip']).order('created_at').limit(5)
     const job = (jobs || []).find((j: any) => j.state !== 'delete' || j.delete_ok)
     if (!job) return { job: null }
     const { data: row } = await sb.from('roarmail_cloud').select('cfg, email').eq('user_id', job.user_id).eq('account_id', job.account_id).maybeSingle()
@@ -90,6 +90,16 @@ async function forLive(b: any) {
   if (b.op === 'deleted') {
     const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 500).map(Number)
     for (let i = 0; i < ids.length; i += 200) await sb.from('roarmail_archive').update({ state: 'deleted' }).eq('job_id', job.id).in('id', ids.slice(i, i + 200))
+    return { ok: true }
+  }
+  if (b.op === 'failedRows') {
+    // the mails pCloud's filter turned away, to go up together in one zip with a password (8 Dec 2026)
+    const { data } = await sb.from('roarmail_archive').select('id, folder, uid, subject, sent_at').eq('job_id', job.id).eq('state', 'failed').order('sent_at').limit(50)
+    return { rows: data || [] }
+  }
+  if (b.op === 'zipped') {
+    const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 50).map(Number)
+    for (const id of ids) await sb.from('roarmail_archive').update({ state: 'zipped', pc_fileid: null, pc_path: b.path ? String(b.path).slice(0, 1000) : null, error: b.deleted ? 'kept in the zip, deleted from the server' : 'kept in the zip' }).eq('job_id', job.id).eq('id', id).eq('state', 'failed')
     return { ok: true }
   }
   if (b.op === 'failed') {
