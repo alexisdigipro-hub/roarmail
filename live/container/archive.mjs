@@ -68,6 +68,9 @@ async function runJob({ job, cfg, cred, key, vault }) {
         for (let i = 0; i < uids.length; i += 2000) for await (const m of c.fetch(uids.slice(i, i + 2000).join(','), { uid: true, size: true }, { uid: true })) size += m.size || 0
         folders.push({ path: f.path, name: f.name || f.path, role: f.specialUse || '', all: box.exists || 0, total: uids.length, size, done: 0, failed: 0, last: 0, uv: String(box.uidValidity || '') })
       }
+      // Gmail with All Mail hidden from IMAP (Settings > Labels > Show in IMAP) lists no \\All: wait, say why, never 'done'
+      // with nothing copied (8 Dec 2026, the first Gmail job closed empty this way)
+      if (gmail && !folders.length) { await save({ note: 'All Mail is hidden from IMAP. In Gmail: Settings > Labels > All Mail > Show in IMAP.' }); return }
       await save({ folders, state: 'copy', note: null })
       return
     }
