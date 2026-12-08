@@ -111,7 +111,7 @@ async function runJob({ job, cfg, cred, key, vault }) {
               rows.push({
                 folder: f.path, uid: m.uid, msgid: m.envelope?.messageId || null, subject: m.envelope?.subject || '', from_name: fr.name || '', from_addr: fr.address || '',
                 to_addr: (m.envelope?.to || []).slice(0, 6).map((a) => a.address).filter(Boolean).join(', '), sent_at: valid ? d.toISOString() : null, size: src.length,
-                has_files: /"disposition":"attachment"/.test(JSON.stringify(m.bodyStructure || {})), seen: m.flags?.has('\\Seen') || false,
+                has_files: /"disposition":"attachment"/.test(JSON.stringify(m.bodyStructure || {})), seen: m.flags?.has('\\Seen') || false, flagged: m.flags?.has('\\Flagged') || false,
                 pc_fileid: g?.fileid || null, pc_path: g?.path || null, sha1: sum, state: ok ? 'saved' : 'failed',
                 error: ok ? null : (err || `check failed (pCloud ${g?.sha1 || '?'} / ${g?.size || '?'} bytes)`),
               })
