@@ -5,6 +5,8 @@
 // server happens only for a job whose delete_ok was set by hand, and only for mails counted as saved.
 import crypto from 'node:crypto'
 import { ImapFlow } from 'imapflow'
+import zlib from 'node:zlib'
+import PostalMime from 'postal-mime'
 
 const SUPABASE_URL = process.env.SUPABASE_URL
 const LIVE_KEY = process.env.LIVE_KEY
@@ -83,6 +85,7 @@ export function archiveKick() {
 }
 
 async function runJob({ job, cfg, cred, key, vault }) {
+  if (job.state === 'import') return runImport({ job, key, vault })
   const c = new ImapFlow({
     host: cfg.imap_host, port: cfg.imap_port, secure: cfg.imap_tls === 'tls', doSTARTTLS: cfg.imap_tls === 'starttls' ? true : undefined,
     auth: cred.access ? { user: cfg.username, accessToken: cred.access } : { user: cfg.username, pass: cred.pass || '' },
@@ -235,4 +238,129 @@ async function runJob({ job, cfg, cred, key, vault }) {
       await save({ folders, state: 'done', note: null })
     }
   } finally { try { await c.logout() } catch { try { c.close() } catch { /* gone */ } } }
+}
+
+// ---- importing mail Alex had kept as .eml files (8 Dec 2026: "BU Emails" from his Mac, put in pCloud under
+// /RoarMail Archive/Import, some loose, some zipped). The job's stats.import lists the sources: { zip: fileid } (its .eml
+// entries read one by one by range requests, nothing downloaded whole) or { file: fileid, folder }. Every mail is read,
+// left out when the archive already holds it (the same Message-ID, or the same date, sender, subject and size), kept as
+// its own .eml under <email>/<folder>/<year>/, checked by SHA-1 and size, and indexed as the server's mails are.
+const FOLDER_NAMES = { inbox: 'INBOX', send: 'Sent', sent: 'Sent' }
+async function vaultCall(vault, key, action, q = {}) {
+  const u = new URL(vault); u.searchParams.set('action', action)
+  for (const [k, v] of Object.entries(q)) u.searchParams.set(k, String(v))
+  const r = await fetch(u, { method: 'POST', headers: { 'x-archive-key': key } })
+  if (action === 'get') { if (!r.ok) throw new Error(`vault ${r.status}`); return Buffer.from(await r.arrayBuffer()) }
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok || j.error) throw new Error(j.error || `vault ${r.status}`)
+  return j
+}
+async function zipEntries(url, size) {
+  const range = async (a, b) => { const r = await fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` } }); if (r.status !== 206 && r.status !== 200) throw new Error(`pCloud ${r.status}`); return Buffer.from(await r.arrayBuffer()) }
+  const tail = await range(Math.max(0, size - 65558), size)
+  let e = -1
+  for (let i = tail.length - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { e = i; break }
+  if (e < 0) throw new Error('not a zip')
+  let cdSize = tail.readUInt32LE(e + 12), cdOff = tail.readUInt32LE(e + 16)
+  if (cdOff === 0xffffffff && e >= 20 && tail.readUInt32LE(e - 20) === 0x07064b50) {
+    const z = Number(tail.readBigUInt64LE(e - 12)), r = await range(z, z + 56)
+    cdSize = Number(r.readBigUInt64LE(40)); cdOff = Number(r.readBigUInt64LE(48))
+  }
+  const cd = await range(cdOff, cdOff + cdSize), out = []
+  for (let p = 0; p + 46 <= cd.length && cd.readUInt32LE(p) === 0x02014b50;) {
+    const method = cd.readUInt16LE(p + 10), nl = cd.readUInt16LE(p + 28), xl = cd.readUInt16LE(p + 30), cl = cd.readUInt16LE(p + 32)
+    let comp = cd.readUInt32LE(p + 20), plain = cd.readUInt32LE(p + 24), off = cd.readUInt32LE(p + 42)
+    const name = cd.subarray(p + 46, p + 46 + nl).toString('utf8')
+    // ZIP64: the real sizes and offset in the extra field, in this order, for the ones marked 0xffffffff
+    for (let q = p + 46 + nl; q + 4 <= p + 46 + nl + xl;) {
+      const id = cd.readUInt16LE(q), sz = cd.readUInt16LE(q + 2)
+      if (id === 1) { let r = q + 4; if (plain === 0xffffffff) { plain = Number(cd.readBigUInt64LE(r)); r += 8 } if (comp === 0xffffffff) { comp = Number(cd.readBigUInt64LE(r)); r += 8 } if (off === 0xffffffff) { off = Number(cd.readBigUInt64LE(r)) } }
+      q += 4 + sz
+    }
+    if (/\.eml$/i.test(name) && !/(^|\/)__MACOSX\/|(^|\/)\._/.test(name)) out.push({ name, method, comp, plain, off })
+    p += 46 + nl + xl + cl
+  }
+  return { range, entries: out }
+}
+async function zipRead(range, en) {
+  const h = await range(en.off, en.off + 30)
+  const start = en.off + 30 + h.readUInt16LE(26) + h.readUInt16LE(28)
+  const raw = await range(start, start + en.comp)
+  return en.method === 8 ? zlib.inflateRawSync(raw) : raw
+}
+async function runImport({ job, key, vault }) {
+  const save = (patch) => ask({ op: 'job', job: job.id, ...patch })
+  const imp = job.stats?.import || {}
+  const st = { at: 0, uid: 0, saved: 0, dup: 0, failed: 0, ...(imp.progress || {}) }
+  const { keys } = await ask({ op: 'knownKeys', job: job.id })
+  const known = new Set(keys || [])
+  // every mail of every source, in one list, so the progress is one number
+  const list = []
+  let zipCtx = {}
+  for (const [si, src] of (imp.sources || []).entries()) {
+    if (src.zip) {
+      const l = await vaultCall(vault, key, 'link', { fileid: src.zip })
+      const z = await zipEntries(l.url, Number(l.size))
+      zipCtx[si] = z.range
+      for (const en of z.entries) {
+        const parts = en.name.split('/').filter(Boolean)
+        const dir = parts.length > 2 ? parts[parts.length - 2] : (src.folder || parts[0] || 'INBOX')
+        list.push({ si, en, folder: FOLDER_NAMES[dir.toLowerCase()] || dir, name: parts[parts.length - 1] })
+      }
+    } else if (src.file) list.push({ si, file: src.file, folder: FOLDER_NAMES[String(src.folder || '').toLowerCase()] || src.folder || 'INBOX', name: src.name || '' })
+  }
+  const total = list.length
+  let rows = [], since = Date.now()
+  const flush = async (done) => {
+    if (rows.length) { await ask({ op: 'rows', job: job.id, rows }); rows = [] }
+    await save({ stats: { ...job.stats, import: { ...imp, progress: st, total } }, ...(done ? { state: 'done', note: `${st.saved} kept, ${st.dup} already in the archive, ${st.failed} could not be kept` } : {}) })
+  }
+  for (; st.at < total; st.at++) {
+    const it = list[st.at]
+    try {
+      let src
+      if (it.en) {
+        // the range link expires: ask again once if it is refused
+        try { src = await zipRead(zipCtx[it.si], it.en) } catch {
+          const l = await vaultCall(vault, key, 'link', { fileid: imp.sources[it.si].zip })
+          zipCtx[it.si] = (await zipEntries(l.url, Number(l.size))).range
+          src = await zipRead(zipCtx[it.si], it.en)
+        }
+      } else src = await vaultCall(vault, key, 'get', { fileid: it.file })
+      const p = await PostalMime.parse(src)
+      const d = p.date ? new Date(p.date) : null
+      const valid = !!d && !isNaN(d.getTime())
+      const from = p.from || {}
+      const k1 = p.messageId ? `m:${String(p.messageId).trim().toLowerCase()}` : null
+      const k2 = `f:${valid ? d.toISOString().slice(0, 19) : ''}|${String(from.address || '').toLowerCase()}|${String(p.subject || '').trim().toLowerCase()}|${src.length}`
+      if ((k1 && known.has(k1)) || known.has(k2)) { st.dup++; continue }
+      if (k1) known.add(k1)
+      known.add(k2)
+      const parts = [job.email, it.folder, valid ? String(d.getUTCFullYear()) : 'Undated']
+      const name = `${valid ? d.toISOString().slice(0, 16).replace('T', ' ').replace(':', '') : 'undated'} ${clean(from.name || from.address, 40)} - ${clean(p.subject, 70) || 'No subject'} [i${st.uid + 1}].eml`
+      const sum = sha1(src)
+      let g = null, err = ''
+      for (let t = 0; t < 3 && !g; t++) {
+        try {
+          const u = new URL(vault); u.searchParams.set('action', 'put'); u.searchParams.set('parts', JSON.stringify(parts)); u.searchParams.set('name', name)
+          const r = await fetch(u, { method: 'POST', headers: { 'x-archive-key': key, 'Content-Type': 'message/rfc822' }, body: src })
+          const j = await r.json().catch(() => ({}))
+          if (r.ok && j.ok) g = j; else { err = j.error || `vault ${r.status}`; await new Promise((ok) => setTimeout(ok, 1500 * (t + 1))) }
+        } catch (e) { err = String(e?.message || e); await new Promise((ok) => setTimeout(ok, 1500 * (t + 1))) }
+      }
+      const ok = !!g && g.sha1 === sum && Number(g.size) === src.length
+      st.uid++
+      rows.push({
+        folder: it.folder, uid: st.uid, msgid: p.messageId || null, subject: p.subject || '', from_name: from.name || '', from_addr: from.address || '',
+        to_addr: (p.to || []).slice(0, 6).map((a) => a.address).filter(Boolean).join(', '), sent_at: valid ? d.toISOString() : null, size: src.length,
+        has_files: (p.attachments || []).some((a) => a.disposition === 'attachment' || (a.filename && !a.contentId)), seen: true, flagged: false,
+        pc_fileid: g?.fileid || null, pc_path: g?.path || null, sha1: sum, state: ok ? 'saved' : 'failed',
+        error: ok ? null : (err || `check failed (pCloud ${g?.sha1 || '?'} / ${g?.size || '?'} bytes)`),
+      })
+      if (ok) st.saved++; else st.failed++
+    } catch (e) { st.failed++; console.error('import', it.name, String(e?.message || e).slice(0, 200)) }
+    archiveState.last = `import ${job.email}: ${st.at + 1}/${total}`
+    if (rows.length >= 25 || Date.now() - since > 20e3) { await flush(false); since = Date.now() }
+  }
+  await flush(true)
 }

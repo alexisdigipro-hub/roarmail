@@ -100,6 +100,64 @@ Deno.serve(async (req) => {
       if (!r.ok) return json({ error: `pCloud answered ${r.status}` }, 502)
       return new Response(r.body, { headers: { 'Content-Type': 'message/rfc822' } })
     }
+    // ---- importing a backup Alex put in pCloud (8 Dec 2026: "BU Emails", zipped on his Mac): ls lists a folder under ROOT,
+    // zipls reads a zip's table of contents by range requests (nothing is downloaded whole), link gives a short-lived
+    // download address of a file under ROOT for RoarMail Live, which reads the zip's mails piece by piece
+    if (action === 'ls') {
+      const path = ROOT + (u.searchParams.get('path') ? '/' + String(u.searchParams.get('path')).replace(/^\/+|\.\./g, '') : '')
+      const d = await pc('listfolder', { path, recursive: u.searchParams.get('deep') ? 1 : 0 })
+      const out: any[] = []
+      const walk = (m: any, at: string) => { for (const c of m.contents || []) { const p2 = `${at}/${c.name}`; out.push({ path: p2, folder: !!c.isfolder, fileid: c.fileid || null, folderid: c.folderid || null, size: c.size || 0 }); if (c.isfolder && c.contents) walk(c, p2) } }
+      walk(d.metadata, path)
+      return json({ items: out.slice(0, 3000), total: out.length })
+    }
+    if (action === 'link') {
+      const fileid = Number(u.searchParams.get('fileid'))
+      await inRoot(fileid)
+      const l = await pc('getfilelink', { fileid, forcedownload: 1 })
+      return json({ url: `https://${l.hosts[0]}${l.path}`, size: (await pc('stat', { fileid })).metadata?.size })
+    }
+    if (action === 'zipls') {
+      const fileid = Number(u.searchParams.get('fileid'))
+      const meta = await inRoot(fileid)
+      const size = Number(meta.size)
+      const l = await pc('getfilelink', { fileid, forcedownload: 1 })
+      const url = `https://${l.hosts[0]}${l.path}`
+      const range = async (a: number, b: number) => new Uint8Array(await (await fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` } })).arrayBuffer())
+      const tail = await range(Math.max(0, size - 65558), size)
+      const dv = new DataView(tail.buffer)
+      let e = -1
+      for (let i = tail.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break }
+      if (e < 0) return json({ error: 'not a zip' }, 400)
+      let count = dv.getUint16(e + 10, true), cdSize = dv.getUint32(e + 12, true), cdOff = dv.getUint32(e + 16, true)
+      if (cdOff === 0xffffffff || count === 0xffff) {
+        const z = e - 20
+        if (z >= 0 && dv.getUint32(z, true) === 0x07064b50) {
+          const z64 = Number(dv.getBigUint64(z + 8, true))
+          const r = new DataView((await range(z64, z64 + 56)).buffer)
+          count = Number(r.getBigUint64(32, true)); cdSize = Number(r.getBigUint64(40, true)); cdOff = Number(r.getBigUint64(48, true))
+        }
+      }
+      const cd = await range(cdOff, cdOff + cdSize)
+      const cv = new DataView(cd.buffer), dec = new TextDecoder()
+      const ext: Record<string, { n: number; bytes: number }> = {}
+      const sample: any[] = []
+      let p = 0, n = 0
+      while (p + 46 <= cd.length && cv.getUint32(p, true) === 0x02014b50) {
+        const nl = cv.getUint16(p + 28, true), xl = cv.getUint16(p + 30, true), cl = cv.getUint16(p + 32, true)
+        const name = dec.decode(cd.subarray(p + 46, p + 46 + nl))
+        let us = cv.getUint32(p + 24, true)
+        if (us === 0xffffffff && xl >= 12) { const x = p + 46 + nl; for (let q = x; q < x + xl;) { const id = cv.getUint16(q, true), sz = cv.getUint16(q + 2, true); if (id === 1) { us = Number(cv.getBigUint64(q + 4, true)); break } q += 4 + sz } }
+        if (!name.endsWith('/') && !/(^|\/)__MACOSX\/|\/\._|\.DS_Store$/.test(name)) {
+          const k = (name.match(/\.([a-z0-9]{1,8})$/i)?.[1] || '(none)').toLowerCase()
+          ext[k] = ext[k] || { n: 0, bytes: 0 }; ext[k].n++; ext[k].bytes += us
+          if (sample.length < 60) sample.push({ name, size: us })
+          n++
+        }
+        p += 46 + nl + xl + cl
+      }
+      return json({ size, entries: n, ext, sample })
+    }
     if (action === 'del') {
       const fileid = Number(u.searchParams.get('fileid'))
       await inRoot(fileid)
