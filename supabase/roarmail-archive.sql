@@ -52,3 +52,15 @@ drop policy if exists "own archive jobs" on public.roarmail_archive_jobs;
 create policy "own archive jobs" on public.roarmail_archive_jobs for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists "own archive" on public.roarmail_archive;
 create policy "own archive" on public.roarmail_archive for select to authenticated using (user_id = (select auth.uid()));
+
+-- Counts by account, folder and year, for the Mail Archive's filters (TML Hub, RoarMail). The hub asks with the service role (everything); a signed-in owner (RoarMail) gets only their own.
+create or replace function public.roarmail_archive_years()
+returns table (email text, folder text, year int, n bigint)
+language sql stable security definer set search_path = public as $$
+  select email, folder, coalesce(extract(year from sent_at)::int, 0) as year, count(*)
+  from public.roarmail_archive where state in ('saved', 'deleted') and pc_fileid is not null
+    and (auth.role() = 'service_role' or user_id = auth.uid())
+  group by 1, 2, 3 order by 1, 2, 3 desc
+$$;
+revoke all on function public.roarmail_archive_years() from public, anon, authenticated;
+grant execute on function public.roarmail_archive_years() to authenticated, service_role;
