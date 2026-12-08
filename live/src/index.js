@@ -38,6 +38,12 @@ export default {
           console.log('watch', u.user, got.status, await got.text())
         } catch (e) { console.error('watch', u.user, String(e?.message || e)) }
       }))
+      // RoarMail Archive: one container of its own keeps the copying going (and awake) while a job is open
+      try {
+        const box = getContainer(env.MAILBOX, 'archive')
+        const got = await box.fetch(new Request('http://mailbox/archive', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'x-user': 'archive', 'x-live-key': env.LIVE_KEY } }))
+        console.log('archive', got.status, await got.text())
+      } catch (e) { console.error('archive', String(e?.message || e)) }
     })())
   },
   async fetch(req, env) {
