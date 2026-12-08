@@ -42,9 +42,11 @@ async function sameLive(v: string) {
 }
 async function forLive(b: any) {
   if (b.op === 'next') {
-    const { data: jobs } = await sb.from('roarmail_archive_jobs').select('*').in('state', ['count', 'copy', 'delete', 'zip']).order('created_at').limit(5)
+    const { data: jobs } = await sb.from('roarmail_archive_jobs').select('*').in('state', ['count', 'copy', 'delete', 'zip', 'import']).order('created_at').limit(5)
     const job = (jobs || []).find((j: any) => j.state !== 'delete' || j.delete_ok)
     if (!job) return { job: null }
+    // an import (8 Dec 2026, Alex's .eml backups put in pCloud) reads only from the archive: no mail account behind it
+    if (job.state === 'import') return { job, key: await key(), vault: VAULT }
     const { data: row } = await sb.from('roarmail_cloud').select('cfg, email').eq('user_id', job.user_id).eq('account_id', job.account_id).maybeSingle()
     const { data: secret } = await sb.rpc('roarmail_cloud_secret', { p_user: job.user_id, p_account: job.account_id })
     if (!row || !secret) { await saveJob(job, { note: 'This account is not in RoarMe.' }); return { job: null } }
@@ -58,11 +60,12 @@ async function forLive(b: any) {
     return { job, cfg, cred, key: await key(), vault: VAULT }
   }
   const id = String(b.job || '')
-  const { data: job } = await sb.from('roarmail_archive_jobs').select('id, user_id, account_id, email, delete_ok').eq('id', id).maybeSingle()
+  const { data: job } = await sb.from('roarmail_archive_jobs').select('id, user_id, account_id, email, delete_ok, state').eq('id', id).maybeSingle()
   if (!job) return { error: 'no job' }
   if (b.op === 'job') {
     const patch: any = {}
     for (const k of ['folders', 'state', 'note']) if (k in b) patch[k] = b[k]
+    if (job.state === 'import' && b.stats && typeof b.stats === 'object') patch.stats = b.stats
     if (patch.state && !['copy', 'ready', 'done', 'error'].includes(patch.state)) return { error: 'bad state' }
     // Alex said yes before the copy ended (8 Dec: "delete them as soon as you copy them"): a job with delete_ok goes
     // straight on to deleting the checked copies; what failed the check stays on the server
@@ -91,6 +94,20 @@ async function forLive(b: any) {
     const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 500).map(Number)
     for (let i = 0; i < ids.length; i += 200) await sb.from('roarmail_archive').update({ state: 'deleted' }).eq('job_id', job.id).in('id', ids.slice(i, i + 200))
     return { ok: true }
+  }
+  if (b.op === 'knownKeys') {
+    // what the archive already holds for this person, to leave duplicates out of an import: the Message-ID, and the date,
+    // sender, subject and size for mails without one
+    const keys: string[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data } = await sb.from('roarmail_archive').select('msgid, sent_at, from_addr, subject, size').eq('user_id', job.user_id).in('state', ['saved', 'deleted', 'zipped']).order('id').range(from, from + 999)
+      for (const r of data || []) {
+        if (r.msgid) keys.push('m:' + String(r.msgid).trim().toLowerCase())
+        keys.push(`f:${r.sent_at ? new Date(r.sent_at).toISOString().slice(0, 19) : ''}|${String(r.from_addr || '').toLowerCase()}|${String(r.subject || '').trim().toLowerCase()}|${r.size}`)
+      }
+      if (!data || data.length < 1000) break
+    }
+    return { keys }
   }
   if (b.op === 'failedRows') {
     // the mails pCloud's filter turned away, to go up together in one zip with a password (8 Dec 2026)
