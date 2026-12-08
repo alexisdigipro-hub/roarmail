@@ -67,12 +67,15 @@ async function forLive(b: any) {
     return { job, cfg, cred, key: await key(), vault: VAULT }
   }
   const id = String(b.job || '')
-  const { data: job } = await sb.from('roarmail_archive_jobs').select('id, user_id, account_id, email').eq('id', id).maybeSingle()
+  const { data: job } = await sb.from('roarmail_archive_jobs').select('id, user_id, account_id, email, delete_ok').eq('id', id).maybeSingle()
   if (!job) return { error: 'no job' }
   if (b.op === 'job') {
     const patch: any = {}
     for (const k of ['folders', 'state', 'note']) if (k in b) patch[k] = b[k]
     if (patch.state && !['copy', 'ready', 'done', 'error'].includes(patch.state)) return { error: 'bad state' }
+    // Alex said yes before the copy ended (8 Dec: "delete them as soon as you copy them"): a job with delete_ok goes
+    // straight on to deleting the checked copies; what failed the check stays on the server
+    if (patch.state === 'ready' && job.delete_ok) patch.state = 'delete'
     await saveJob(job, patch)
     return { ok: true }
   }
