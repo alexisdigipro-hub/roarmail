@@ -1131,7 +1131,7 @@ export default function App() {
         onPerson={(person) => { setFilesOpen(false); setScope({ accountId: 'all', person }) }}
         onCard={(email) => { setFilesOpen(false); setContactsAt(email) }} />}
       <WhatsNewHost />
-      {vaultOpen && !api.panelWindow && <VaultSheet prefs={prefs} onClose={() => setVaultOpen(false)} />}
+      {vaultOpen && !api.panelWindow && <VaultSheet prefs={prefs} accounts={accounts} onClose={() => setVaultOpen(false)} />}
       {statsOpen && <StatsSheet accounts={accounts} onClose={() => setStatsOpen(false)}
         onOpen={(accountId, sender) => { setStatsOpen(false); setScope({ accountId, role: 'inbox', person: sender }) }} />}
       {settingsOpen && <SettingsSheet accounts={accounts} start={settingsAt} onAddAccount={() => setAdding(true)} onLook={setPrefs} onClose={() => { setSettingsOpen(false); setSettingsAt(null); api.settings().then((s) => { setPrefs(s); applyLook(s) }) }} />}
