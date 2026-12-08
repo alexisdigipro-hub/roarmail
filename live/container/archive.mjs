@@ -255,8 +255,7 @@ async function vaultCall(vault, key, action, q = {}) {
   if (!r.ok || j.error) throw new Error(j.error || `vault ${r.status}`)
   return j
 }
-async function zipEntries(url, size, all = false) {
-  const range = async (a, b) => { const r = await fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` } }); if (r.status !== 206 && r.status !== 200) throw new Error(`pCloud ${r.status}`); return Buffer.from(await r.arrayBuffer()) }
+async function zipEntries(range, size, all = false) {
   const tail = await range(Math.max(0, size - 65558), size)
   let e = -1
   for (let i = tail.length - 22; i >= 0; i--) if (tail.readUInt32LE(i) === 0x06054b50) { e = i; break }
@@ -282,6 +281,19 @@ async function zipEntries(url, size, all = false) {
   }
   return { range, entries: out }
 }
+/** a zip in pCloud read by byte ranges through the vault (its download links work only from the hub) */
+const zipRange = (vault, key, fileid) => async (a, b) => {
+  for (let t = 0; ; t++) {
+    try {
+      const u = new URL(vault); u.searchParams.set('action', 'range'); u.searchParams.set('fileid', String(fileid)); u.searchParams.set('a', String(a)); u.searchParams.set('b', String(b))
+      const r = await fetch(u, { method: 'POST', headers: { 'x-archive-key': key } })
+      if (!r.ok) throw new Error(`vault ${r.status}`)
+      const buf = Buffer.from(await r.arrayBuffer())
+      if (buf.length !== b - a) throw new Error(`short read ${buf.length}/${b - a}`)
+      return buf
+    } catch (e) { if (t >= 3) throw e; await new Promise((ok) => setTimeout(ok, 2000 * (t + 1))) }
+  }
+}
 async function zipRead(range, en) {
   const h = await range(en.off, en.off + 30)
   const start = en.off + 30 + h.readUInt16LE(26) + h.readUInt16LE(28)
@@ -300,8 +312,8 @@ async function runImport({ job, key, vault }) {
   for (const [si, src] of (imp.sources || []).entries()) {
     if (src.zip) {
       const l = await vaultCall(vault, key, 'link', { fileid: src.zip })
-      const z = await zipEntries(l.url, Number(l.size))
-      zipCtx[si] = z.range
+      zipCtx[si] = zipRange(vault, key, src.zip)
+      const z = await zipEntries(zipCtx[si], Number(l.size))
       for (const en of z.entries) {
         const parts = en.name.split('/').filter(Boolean)
         const dir = parts.length > 2 ? parts[parts.length - 2] : (src.folder || parts[0] || 'INBOX')
@@ -311,8 +323,8 @@ async function runImport({ job, key, vault }) {
       // Gmail kept as PDFs (8 Dec 2026, Alex's alexisdigipro@gmail.com backup): <account>/<folder…>/YYYY/MM/"YYYY-MM-DD HH.MM.SSZ  Subject.pdf",
       // its attachments in "<same name> (attachments)/". Each PDF becomes one .eml with the PDF and its attachments inside.
       const l = await vaultCall(vault, key, 'link', { fileid: src.pdfzip })
-      const z = await zipEntries(l.url, Number(l.size), true)
-      zipCtx[si] = z.range
+      zipCtx[si] = zipRange(vault, key, src.pdfzip)
+      const z = await zipEntries(zipCtx[si], Number(l.size), true)
       const att = new Map()
       for (const en of z.entries) {
         const m = en.name.match(/^(.*) \(attachments\)\/(.+)$/)
@@ -339,15 +351,10 @@ async function runImport({ job, key, vault }) {
     try {
       let src
       if (it.en) {
-        // the range link expires: ask again once if it is refused
-        try { src = await zipRead(zipCtx[it.si], it.en) } catch {
-          const l = await vaultCall(vault, key, 'link', { fileid: imp.sources[it.si].zip })
-          zipCtx[it.si] = (await zipEntries(l.url, Number(l.size))).range
-          src = await zipRead(zipCtx[it.si], it.en)
-        }
+        src = await zipRead(zipCtx[it.si], it.en)
       } else src = await vaultCall(vault, key, 'get', { fileid: it.file })
       if (it.pdf) {
-        const read = async (en) => { try { return await zipRead(zipCtx[it.si], en) } catch { const l = await vaultCall(vault, key, 'link', { fileid: imp.sources[it.si].pdfzip }); zipCtx[it.si] = (await zipEntries(l.url, Number(l.size), true)).range; return zipRead(zipCtx[it.si], en) } }
+        const read = (en) => zipRead(zipCtx[it.si], en)
         const m = it.name.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d)Z\s+(.*)\.pdf$/i)
         const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null
         let subj = (m ? m[7] : it.name.replace(/\.pdf$/i, '')).trim()

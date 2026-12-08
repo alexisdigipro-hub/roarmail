@@ -26,6 +26,7 @@ async function pc(method: string, params: Record<string, any> = {}, body?: BodyI
 }
 const seg = (s: any) => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled'
 const made = new Set<string>()
+const links = new Map<number, { url: string; at: number }>(), ok = new Set<number>()
 async function folder(parts: string[]) {
   let p = ROOT
   if (!made.has(p)) { await pc('createfolderifnotexists', { path: p }); made.add(p) }
@@ -116,6 +117,27 @@ Deno.serve(async (req) => {
       await inRoot(fileid)
       const l = await pc('getfilelink', { fileid, forcedownload: 1 })
       return json({ url: `https://${l.hosts[0]}${l.path}`, size: (await pc('stat', { fileid })).metadata?.size })
+    }
+    if (action === 'range') {
+      // bytes a..b-1 of a file under ROOT: pCloud's download links only work from the address that asked for them, so
+      // RoarMail Live reads a zip through here, piece by piece (8 Dec 2026)
+      const fileid = Number(u.searchParams.get('fileid')), a = Number(u.searchParams.get('a')), b = Number(u.searchParams.get('b'))
+      if (!(b > a) || b - a > 300e6) return json({ error: 'bad range' }, 400)
+      let l = links.get(fileid)
+      if (!l || l.at < Date.now() - 30 * 60e3) {
+        if (!ok.has(fileid)) { await inRoot(fileid); ok.add(fileid) }
+        const g = await pc('getfilelink', { fileid, forcedownload: 1 })
+        l = { url: `https://${g.hosts[0]}${g.path}`, at: Date.now() }; links.set(fileid, l)
+      }
+      let r = await fetch(l.url, { headers: { Range: `bytes=${a}-${b - 1}` } })
+      if (r.status !== 206 && r.status !== 200) {
+        links.delete(fileid)
+        const g = await pc('getfilelink', { fileid, forcedownload: 1 })
+        l = { url: `https://${g.hosts[0]}${g.path}`, at: Date.now() }; links.set(fileid, l)
+        r = await fetch(l.url, { headers: { Range: `bytes=${a}-${b - 1}` } })
+      }
+      if (r.status !== 206 && r.status !== 200) return json({ error: `pCloud ${r.status}` }, 502)
+      return new Response(r.body, { headers: { 'Content-Type': 'application/octet-stream' } })
     }
     if (action === 'zipls') {
       const fileid = Number(u.searchParams.get('fileid'))
