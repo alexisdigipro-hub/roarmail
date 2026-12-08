@@ -108,9 +108,61 @@ async function forLive(b: any) {
   return { error: 'unknown op' }
 }
 
+// ---- for the TML Hub's Mail Archive page (Alex, 8 Dec: "in the hub, a tab in the menu, search it and manage it there"):
+// the hub's own function mail-archive checks that the caller is a hub administrator and asks here for the index with
+// the shared archive key; the mails themselves it reads from pCloud on its own side.
+async function forHub(b: any) {
+  if (b.action === 'jobs') {
+    const { data } = await sb.from('roarmail_archive_jobs').select('id, email, before, state, folders, note, updated_at').order('created_at')
+    return { jobs: data || [] }
+  }
+  if (b.action === 'list') {
+    const cols = 'id, email, folder, subject, from_name, from_addr, to_addr, sent_at, size, has_files, seen, pc_fileid, state'
+    let q = sb.from('roarmail_archive').select(cols, { count: 'exact' }).in('state', ['saved', 'deleted']).not('pc_fileid', 'is', null)
+    if (b.email) q = q.eq('email', String(b.email))
+    if (b.folder) q = q.eq('folder', String(b.folder))
+    if (b.year) { const y = Number(b.year); q = q.gte('sent_at', `${y}-01-01`).lt('sent_at', `${y + 1}-01-01`) }
+    if (b.files) q = q.eq('has_files', true)
+    const words = String(b.q || '').replace(/[%,()*\\]/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 5)
+    for (const w of words) q = q.or(`subject.ilike.%${w}%,from_name.ilike.%${w}%,from_addr.ilike.%${w}%,to_addr.ilike.%${w}%`)
+    const off = Math.max(0, Number(b.offset) || 0), n = Math.min(200, Number(b.limit) || 80)
+    const { data, count, error } = await q.order('sent_at', { ascending: !!b.oldest, nullsFirst: false }).range(off, off + n - 1)
+    if (error) return { error: error.message }
+    return { rows: data || [], total: count || 0 }
+  }
+  if (b.action === 'years') {
+    const { data } = await sb.rpc('roarmail_archive_years')
+    return { years: data || [] }
+  }
+  if (b.action === 'remove') {
+    const id = Number(b.id)
+    const { data } = await sb.from('roarmail_archive').select('id, pc_fileid').eq('id', id).maybeSingle()
+    if (!data) return { error: 'not found' }
+    await sb.from('roarmail_archive').delete().eq('id', id)
+    return { ok: true, fileid: data.pc_fileid }
+  }
+  if (b.action === 'row') {
+    const { data } = await sb.from('roarmail_archive').select('id, pc_fileid, folder, email, sent_at').eq('id', Number(b.id)).maybeSingle()
+    return { row: data }
+  }
+  return { error: 'unknown action' }
+}
+async function sameKey(v: string) {
+  const k = await key()
+  const sum = async (x: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))
+  const [a, c] = [await sum(v), await sum(k)]
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ c[i]
+  return !!k && d === 0
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return reply({ error: 'POST only' }, 405)
+  const ak = req.headers.get('x-archive-key')
+  if (ak) {
+    if (!(await sameKey(ak))) return reply({ error: 'no' }, 401)
+    try { return reply(await forHub(await req.json())) } catch (e) { return reply({ error: String((e as Error).message || e).slice(0, 300) }, 502) }
+  }
   const lk = req.headers.get('x-live-key')
   if (lk) {
     if (!(await sameLive(lk))) return reply({ error: 'no' }, 401)
