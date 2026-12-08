@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.3',
+    date: '2026-12-08',
+    sections: [
+      { where: 'all', items: [
+        { en: 'Vault has the filters of your mail list: unread, starred, with attachments, conversations, promotions, one day, sort, and all mail with a sender.', el: 'Το Vault έχει τα φίλτρα της λίστας σου: αδιάβαστα, με αστέρι, με συνημμένα, συζητήσεις, προωθητικά, μια μέρα, ταξινόμηση, και όλη η αλληλογραφία με έναν αποστολέα.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.2',
     date: '2026-12-08',
     sections: [
