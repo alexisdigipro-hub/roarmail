@@ -5,6 +5,7 @@
 // was on the server (subfolders folded under their parent, each with its count); the years of the chosen folder as a
 // timeline with a bar each; that folder's mails grouped by month; the open mail. Nothing is kept on this computer.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Key } from '../i18n'
 import type { Account, Settings } from '../../shared/api'
 import { useEscape } from '../escape'
 import { size, t } from '../i18n'
@@ -28,6 +29,9 @@ function kindOf(email: string, accounts: Account[]) {
   return { ...k, color: own?.color || k.color, label: own?.description || own?.displayName || k.name }
 }
 const Badge = ({ k, big }: { k: ReturnType<typeof kindOf>; big?: boolean }) => <span className={`vt-badge ${big ? 'big' : ''}`} style={{ background: k.color }}>{k.sign}</span>
+
+const VT_FILTERS: ['unread' | 'flagged' | 'attachments' | 'threads' | 'promos', string, Key][] = [['unread', 'unread', 'fl_unread'], ['flagged', 'star', 'fl_flagged'], ['attachments', 'clip', 'fl_attachments'], ['threads', 'chat', 'fl_threads'], ['promos', 'funnel', 'fl_promos']]
+const VT_SORTS: [string, Key][] = [['date', 'so_date'], ['sender', 'so_sender'], ['subject', 'so_subject'], ['size', 'vt_size']]
 
 const leaf = (p: string) => {
   const n = p.split('/').pop() || p
@@ -147,8 +151,15 @@ export function VaultSheet({ prefs, accounts = [], onClose }: { prefs: Settings;
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [year, setYear] = useState(0)
   const [q, setQ] = useState('')
-  const [files, setFiles] = useState(false)
   const [oldest, setOldest] = useState(false)
+  // RoarMail's filter bar (Alex, 8 Dec 2026: "put the filters in the Vault too"): one filter at a time, a day, a sort,
+  // all mail with the open mail's sender
+  const [filter, setFilter] = useState<'' | 'unread' | 'flagged' | 'attachments' | 'threads' | 'promos'>('')
+  const [day, setDay] = useState('')
+  const [dayPick, setDayPick] = useState('')
+  const [sort, setSort] = useState('date')
+  const [person, setPerson] = useState<{ addr: string; name: string } | null>(null)
+  const [pop, setPop] = useState<'' | 'day' | 'sort'>('')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [total, setTotal] = useState(0)
   const [read, setRead] = useState<Row | null>(null)
@@ -170,7 +181,7 @@ export function VaultSheet({ prefs, accounts = [], onClose }: { prefs: Settings;
 
   const load = async (from: number) => {
     const n = ++asked.current
-    const out = await api.vault!('list', { email, folder: path, year: year || undefined, q, files, oldest, offset: from }).catch(() => ({ rows: [], total: 0 }))
+    const out = await api.vault!('list', { email, folder: path, year: year || undefined, q, oldest, offset: from, files: filter === 'attachments', unread: filter === 'unread', starred: filter === 'flagged', threads: filter === 'threads', promos: filter === 'promos', day: day || undefined, sort, from: person?.addr }).catch(() => ({ rows: [], total: 0 }))
     if (n !== asked.current) return
     setTotal(out.total); setRows((old) => (from ? [...(old || []), ...out.rows] : out.rows))
   }
@@ -179,7 +190,7 @@ export function VaultSheet({ prefs, accounts = [], onClose }: { prefs: Settings;
     setRows(null)
     const id = setTimeout(() => load(0), q ? 300 : 0)
     return () => clearTimeout(id)
-  }, [at, year, q, files, oldest, signin])
+  }, [at, year, q, oldest, filter, day, sort, person, signin])
 
   const pick = (key: string) => { setAt(key); setYear(0); setRead(null) }
   const fold = (k: string) => setOpen((s) => { const x = new Set(s); if (x.has(k)) x.delete(k); else x.add(k); return x })
@@ -200,8 +211,6 @@ export function VaultSheet({ prefs, accounts = [], onClose }: { prefs: Settings;
           {working.map((j) => <span key={j.id} className="vt-job"><Badge k={kind(j.email)} />{kind(j.email).label} · {j.state === 'count' ? t.vt_waiting : j.state === 'copy' ? t.vt_copying : t.vt_emptying}</span>)}
           <span className="grow" />
           <input className="vt-search" type="search" placeholder={t.vt_search} value={q} onChange={(e) => setQ(e.target.value)} />
-          <button className={`pill small ${files ? 'on' : ''}`} onClick={() => setFiles(!files)}><Icon name="clip" size={13} /> {t.vt_files}</button>
-          <button className="pill small" onClick={() => setOldest(!oldest)}><Icon name="sort" size={13} /> {oldest ? t.vt_oldest : t.vt_newest}</button>
           <button className="tool" title={t.cancel} onClick={onClose}><Icon name="close" /></button>
         </header>
 
@@ -231,6 +240,43 @@ export function VaultSheet({ prefs, accounts = [], onClose }: { prefs: Settings;
               ))}
             </nav>
             <section className="vt-list">
+              <div className="vt-filters">
+                <div className="pill-group">
+                  {VT_FILTERS.map(([k, icon, label]) => (
+                    <button key={k} className={`tool small ${filter === k ? 'on-filter' : ''}`} title={t[label]} onClick={() => setFilter(filter === k ? '' : k)}><Icon name={icon} size={15} filled={k === 'flagged' && filter === k} /></button>
+                  ))}
+                  <button className={`tool small ${day ? 'on-filter' : ''}`} title={t.fl_day} onClick={() => { setDayPick(day || ''); setPop(pop === 'day' ? '' : 'day') }}><Icon name="calendar" size={15} /></button>
+                  <button className={`tool small ${sort !== 'date' || oldest ? 'on-filter' : ''}`} title={t.fl_sort} onClick={() => setPop(pop === 'sort' ? '' : 'sort')}><Icon name="sort" size={15} /></button>
+                  <button className={`tool small ${person ? 'on-filter' : ''}`} disabled={!person && !read}
+                    title={person ? t.fl_personOff : read ? `${t.fl_person} ${read.from_name || read.from_addr}` : t.fl_personHint}
+                    onClick={() => setPerson(person ? null : read ? { addr: read.from_addr, name: read.from_name || read.from_addr } : null)}><Icon name="target" size={15} /></button>
+                </div>
+                {pop === 'day' && (
+                  <div className="pop day-pop" onKeyDown={(e) => { if (e.key === 'Escape') setPop('') }}>
+                    <input type="date" value={dayPick} autoFocus onChange={(e) => setDayPick(e.target.value)} />
+                    <div className="row end">
+                      <button className="pill small ghost" onClick={() => { setDay(''); setPop('') }}>{t.fl_none}</button>
+                      <button className="pill small primary" disabled={!dayPick} onClick={() => { setDay(dayPick); setPop('') }}>{t.fl_apply}</button>
+                    </div>
+                  </div>
+                )}
+                {pop === 'sort' && (
+                  <div className="pop sort-pop">
+                    {VT_SORTS.map(([k, label]) => (
+                      <button key={k} className={sort === k ? 'on' : ''} onClick={() => { setSort(k); setPop('') }}><span className="check">{sort === k ? '✓' : ''}</span>{t[label]}</button>
+                    ))}
+                    <hr />
+                    <button className={!oldest ? 'on' : ''} onClick={() => { setOldest(false); setPop('') }}><span className="check">{!oldest ? '✓' : ''}</span>{t.so_desc}</button>
+                    <button className={oldest ? 'on' : ''} onClick={() => { setOldest(true); setPop('') }}><span className="check">{oldest ? '✓' : ''}</span>{t.so_asc}</button>
+                  </div>
+                )}
+              </div>
+              {(person || day) && (
+                <div className="filter-chips">
+                  {person && <button className="chip on-chip" onClick={() => setPerson(null)}><Icon name="target" size={12} /> {person.name} <Icon name="close" size={11} /></button>}
+                  {day && <button className="chip on-chip" onClick={() => setDay('')}><Icon name="calendar" size={12} /> {new Date(`${day}T12:00:00`).toLocaleDateString()} <Icon name="close" size={11} /></button>}
+                </div>
+              )}
               <div className="vt-count muted small">{total.toLocaleString()} {t.vt_mails}</div>
               {rows === null && <div className="vt-wait"><div className="spinner" /></div>}
               {rows?.length === 0 && <div className="muted vt-wait">{t.vt_none}</div>}
