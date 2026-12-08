@@ -28,6 +28,7 @@ const SettingsSheet = lazy(() => import('./components/SettingsSheet').then((m) =
 const ContactsSheet = lazy(() => import('./components/Contacts').then((m) => ({ default: m.ContactsSheet })))
 const FilesSheet = lazy(() => import('./components/Files').then((m) => ({ default: m.FilesSheet })))
 const StatsSheet = lazy(() => import('./components/Stats').then((m) => ({ default: m.StatsSheet })))
+const VaultSheet = lazy(() => import('./components/Vault').then((m) => ({ default: m.VaultSheet })))
 const keyOf = (r: MessageRow) => (r as any)._k || r.threadId || r.id
 // search gives one row per mail, so two mails of one conversation would share a key: clicking one picked both and
 // Trash took both rows away (1 Dec 2026). Rows that share a conversation get their own id as key.
@@ -73,6 +74,7 @@ export default function App() {
   const [showScheduled, setShowScheduled] = useState(false)
   const [roar, setRoar] = useState<{ kind: 'share' | 'task'; m: MessageFull } | null>(null)
   const [statsOpen, setStatsOpen] = useState(false)
+  const [vaultOpen, setVaultOpen] = useState(false)
   const [contactsAt, setContactsAt] = useState<string | null>(null) // open on this address ('' = the list)
   const [filesOpen, setFilesOpen] = useState(false)
   const [accDrag, setAccDrag] = useState('')
@@ -631,8 +633,9 @@ export default function App() {
     if (settingsOpen) { api.panelWindow('settings', settingsAt); setSettingsOpen(false); setSettingsAt(null) }
     if (filesOpen) { api.panelWindow('files'); setFilesOpen(false) }
     if (statsOpen) { api.panelWindow('stats'); setStatsOpen(false) }
+    if (vaultOpen) { api.panelWindow('vault'); setVaultOpen(false) }
     if (contactsAt !== null) { api.panelWindow('contacts', { email: contactsAt || undefined }); setContactsAt(null) }
-  }, [settingsOpen, filesOpen, statsOpen, contactsAt])
+  }, [settingsOpen, filesOpen, statsOpen, vaultOpen, contactsAt])
   // on the desktop every new message opens in a window of its own (Alex, 3 Nov 2026); the web demo keeps it inside
   useEffect(() => {
     if (!compose || !api.composeWindow || prefs.composeIn === 'pane') return
@@ -829,6 +832,8 @@ export default function App() {
           <button className={`acc tool-btn ${contactsAt !== null ? 'on-tool' : ''}`} title={t.ct_title} onClick={() => setContactsAt('')}><Icon name="person" size={16} /></button>
           <button className={`acc tool-btn ${filesOpen ? 'on-tool' : ''}`} title={t.fi_title} onClick={() => setFilesOpen(true)}><Icon name="clip" size={16} /></button>
           <button className={`acc tool-btn ${statsOpen ? 'on-tool' : ''}`} title={t.st_title} onClick={() => setStatsOpen(true)}><Icon name="chart" size={16} /></button>
+          {/* Vault (8 Dec 2026): the old mail kept in pCloud, in gold */}
+          {api.vault && <button className={`acc tool-btn vault-btn ${vaultOpen ? 'on-tool' : ''}`} title={t.vt_title} onClick={() => setVaultOpen(true)}><Icon name="vault" size={16} /></button>}
           <button className="acc tool-btn" title={t.settings} onClick={() => setSettingsOpen(true)}><Icon name="gear" size={16} /></button>
           <button className={`acc tool-btn ${railWide ? 'on-tool' : ''}`} title={railWide ? t.railIcons : t.railNames} onClick={toggleRail}><Icon name="sidebar" size={16} /></button>
         </div>
@@ -1126,6 +1131,7 @@ export default function App() {
         onPerson={(person) => { setFilesOpen(false); setScope({ accountId: 'all', person }) }}
         onCard={(email) => { setFilesOpen(false); setContactsAt(email) }} />}
       <WhatsNewHost />
+      {vaultOpen && !api.panelWindow && <VaultSheet prefs={prefs} onClose={() => setVaultOpen(false)} />}
       {statsOpen && <StatsSheet accounts={accounts} onClose={() => setStatsOpen(false)}
         onOpen={(accountId, sender) => { setStatsOpen(false); setScope({ accountId, role: 'inbox', person: sender }) }} />}
       {settingsOpen && <SettingsSheet accounts={accounts} start={settingsAt} onAddAccount={() => setAdding(true)} onLook={setPrefs} onClose={() => { setSettingsOpen(false); setSettingsAt(null); api.settings().then((s) => { setPrefs(s); applyLook(s) }) }} />}

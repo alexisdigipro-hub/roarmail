@@ -358,7 +358,7 @@ function SecurityBanner({ m }: { m: MessageFull }) {
 }
 
 // the message body in a sandboxed frame: no scripts, links open in the browser, remote images on request
-function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull; images: boolean; prefs: Settings; renderBanner: (blocked: boolean) => ReactNode; shown?: { current: string } }) {
+export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull; images: boolean; prefs: Settings; renderBanner: (blocked: boolean) => ReactNode; shown?: { current: string } }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(120)
   const [hover, setHover] = useState('')

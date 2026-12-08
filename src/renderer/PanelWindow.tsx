@@ -7,10 +7,11 @@ import { applyLook } from './look'
 import { ContactsSheet } from './components/Contacts'
 import { FilesSheet } from './components/Files'
 import { StatsSheet } from './components/Stats'
+import { VaultSheet } from './components/Vault'
 import { SettingsSheet, type Page } from './components/SettingsSheet'
 
 const api = window.roarmail
-export type PanelKind = 'settings' | 'files' | 'contacts' | 'stats'
+export type PanelKind = 'settings' | 'files' | 'contacts' | 'stats' | 'vault'
 const close = () => { api.composeClose?.() }
 
 export function PanelWindow({ kind, id }: { kind: PanelKind; id: string }) {
@@ -48,5 +49,6 @@ export function PanelWindow({ kind, id }: { kind: PanelKind; id: string }) {
       onWrite={(to) => api.composeWindow?.({ kind: 'new', to })}
       onAllMail={(person) => toMain({ do: 'scope', accountId: 'all', person })} />
   }
+  if (kind === 'vault') return <VaultSheet prefs={prefs} onClose={close} />
   return <StatsSheet accounts={accounts} onClose={close} onOpen={(accountId, sender) => toMain({ do: 'scope', accountId, role: 'inbox', person: sender })} />
 }
