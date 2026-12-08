@@ -1,5 +1,6 @@
 // Greek and English; the app follows the system language.
 const el = {
+  vt_title: 'Vault', vt_sub: 'Το παλιό σου mail, φυλαγμένο στο pCloud', vt_search: 'Θέμα, αποστολέας ή παραλήπτης', vt_all: 'Όλα', vt_folders: 'Φάκελοι', vt_years: 'Χρονιές', vt_files: 'Με συνημμένα', vt_oldest: 'Παλιότερα πρώτα', vt_newest: 'Νεότερα πρώτα', vt_none: 'Κανένα mail εδώ.', vt_pick: 'Διάλεξε ένα mail για να το διαβάσεις.', vt_opening: 'Το mail έρχεται από το pCloud…', vt_more: 'Περισσότερα', vt_signin: 'Συνδέσου με τον Roar Account (Ρυθμίσεις > Roar Account) για να δεις το Vault.', vt_empty: 'Το Vault είναι άδειο ακόμα.', vt_copying: 'αντιγράφεται', vt_waiting: 'σε αναμονή', vt_emptying: 'αδειάζει ο server', vt_mails: 'mail', vt_saved: 'Αποθηκεύτηκε', vt_undated: 'Χωρίς ημερομηνία',
   snoozed: 'Αναβολή', snoozeIt: 'Αναβολή', snoozeUntil: 'Αναβολή μέχρι…', snoozedToast: 'Σε αναβολή μέχρι', setAside: 'Στην άκρη',
   w_later: 'Αργότερα σήμερα', w_evening: 'Απόψε', w_tomorrow: 'Αύριο το πρωί', w_weekend: 'Το Σαββατοκύριακο', w_nextweek: 'Την επόμενη εβδομάδα',
   w_aside: 'Στην άκρη', w_asideHint: 'χωρίς ώρα', w_pick: 'Ορισμός',
@@ -293,6 +294,7 @@ const el = {
   mm_keep: 'Εκτύπωση ή αποθήκευση', mm_more: 'Περισσότερα', mm_print: 'Εκτύπωση…', mm_pdf: 'Αποθήκευση ως PDF…', mm_eml: 'Αποθήκευση ως .eml…',
 }
 const en: typeof el = {
+  vt_title: 'Vault', vt_sub: 'Your old mail, kept in pCloud', vt_search: 'Subject, sender or recipient', vt_all: 'Everything', vt_folders: 'Folders', vt_years: 'Years', vt_files: 'With files', vt_oldest: 'Oldest first', vt_newest: 'Newest first', vt_none: 'No mail here.', vt_pick: 'Pick a mail to read it.', vt_opening: 'Bringing the mail from pCloud…', vt_more: 'Show more', vt_signin: 'Sign in with your Roar Account (Settings > Roar Account) to open the Vault.', vt_empty: 'The Vault is still empty.', vt_copying: 'copying', vt_waiting: 'waiting', vt_emptying: 'emptying the server', vt_mails: 'mails', vt_saved: 'Saved', vt_undated: 'Undated',
   snoozed: 'Snoozed', snoozeIt: 'Snooze', snoozeUntil: 'Snooze until…', snoozedToast: 'Snoozed until', setAside: 'Set aside',
   w_later: 'Later today', w_evening: 'This evening', w_tomorrow: 'Tomorrow morning', w_weekend: 'This weekend', w_nextweek: 'Next week',
   w_aside: 'Set aside', w_asideHint: 'no time', w_pick: 'Set',

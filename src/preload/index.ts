@@ -72,6 +72,7 @@ const api: MailApi & { update: Record<string, (...a: any[]) => any>; rescue: (wh
   markFolderRead: call('markFolderRead') as MailApi['markFolderRead'],
   emptyFolder: call('emptyFolder') as MailApi['emptyFolder'],
   stats: call('stats') as MailApi['stats'],
+  vault: call('vault') as MailApi['vault'],
   syncEverything: call('syncEverything') as MailApi['syncEverything'],
   syncFolderAll: call('syncFolderAll') as MailApi['syncFolderAll'],
   isDefaultMail: call('isDefaultMail') as MailApi['isDefaultMail'],

@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.2',
+    date: '2026-12-08',
+    sections: [
+      { where: 'all', items: [
+        { en: 'Vault: your old mail, kept in your pCloud, in a window of its own (the gold button in the left column). Every folder as it was on the server, with its subfolders, the years as a timeline, the mails by month, search, and the attachments a click away.', el: 'Vault: το παλιό σου mail, φυλαγμένο στο pCloud σου, σε δικό του παράθυρο (το χρυσό κουμπί στην αριστερή στήλη). Κάθε φάκελος όπως ήταν στον server, με τους υποφακέλους του, οι χρονιές σε χρονογραμμή, τα mail ανά μήνα, αναζήτηση, και τα συνημμένα με ένα κλικ.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.1',
     date: '2026-12-04',
     sections: [
