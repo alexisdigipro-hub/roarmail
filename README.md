@@ -63,4 +63,10 @@ through the function, on any device. Mail is not stored in the cloud. Remove fro
 
 The old mail RoarMail Archive took off the servers (everything before 2026) lives in Alex's pCloud, one checked .eml
 each, under "/RoarMail Archive/<account>/<folder>/<year>/". It is read and managed in the TML Hub (Mail Archive).
+Backups kept as files go in the same way (8 Dec 2026): put them in pCloud under /RoarMail Archive/Import (loose .eml, a zip
+of .eml, or a zip of mails printed as PDF with their "(attachments)" folders), then add a roarmail_archive_jobs row with
+state 'import' and stats.import.sources [{file, folder} | {zip} | {pdfzip}]. RoarMail Live reads them through the hub's
+roarmail-vault (range reads, since pCloud links work only from the hub), leaves out what is already archived (Message-ID,
+date + sender + subject + size, or date + subject) and keeps each one checked. A PDF becomes an .eml with the PDF and its
+attachments inside. The BU Emails import of 8 Dec: themadlions 115 new, Various 450 new, Gmail PDFs 3,659 new.
 RoarMail had a Vault window for it in 1.0.2; Alex took it out on 8 Dec ("not needed, the hub is enough").
