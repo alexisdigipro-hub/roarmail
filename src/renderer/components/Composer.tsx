@@ -230,9 +230,18 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
     let box = el.querySelector(`[${SIG}]`) as HTMLElement | null
     if (!box && !html) return
     if (!box) {
+      // under what is written (Alex, 11 Dec 2026: it went above the message): before the quoted mail, a forwarded
+      // message's head or a RoarTransfer card when there is one, else at the end
       box = document.createElement('div')
       box.setAttribute(SIG, '')
-      el.insertBefore(box, el.firstChild)
+      const marks = [...el.querySelectorAll<HTMLElement>('blockquote, [data-roarmail-transfer]')]
+      const head = [...el.querySelectorAll<HTMLElement>('p, div')].find((n) => /^-{6,}\s/.test((n.textContent || '').trim()) && !n.querySelector('p, div'))
+      if (head) marks.push(head)
+      let at: Node | undefined = marks.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0]
+      while (at && at.parentNode && at.parentNode !== el) at = at.parentNode
+      // the line that introduces the quote ("On … wrote:") stays with it
+      if (at && at.nodeName === 'BLOCKQUOTE' && at.previousSibling?.nodeName === 'P' && /:\s*$/.test(at.previousSibling.textContent || '')) at = at.previousSibling
+      if (at) el.insertBefore(box, at); else el.appendChild(box)
       el.insertBefore(document.createElement('br'), box)
       el.insertBefore(document.createElement('br'), box)
     }
