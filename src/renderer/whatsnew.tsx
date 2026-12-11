@@ -14,6 +14,17 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.4',
+    date: '2026-12-11',
+    sections: [
+      { where: 'all', items: [
+        { en: 'The signature goes under what you write, above the mail you reply to, whenever you add it.', el: 'Η υπογραφή μπαίνει κάτω από ό,τι γράφεις, πάνω από το mail στο οποίο απαντάς, όποτε κι αν την προσθέσεις.' },
+        { en: 'The accounts bar has three sizes: small, normal and with names. Its last button steps through them, or drag its right edge.', el: 'Η μπάρα των λογαριασμών έχει τρία μεγέθη: μικρή, κανονική και με ονόματα. Το τελευταίο της κουμπί τα αλλάζει, ή σύρε τη δεξιά της άκρη.' },
+        { en: 'Aura: no title over the list; the search on top, round quiet buttons under it and New as a plus. No coloured glow.', el: 'Aura: χωρίς τίτλο πάνω από τη λίστα· η αναζήτηση από πάνω, ήσυχα στρογγυλά κουμπιά από κάτω και το New σαν +. Χωρίς χρωματιστό glow.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.3',
     date: '2026-12-08',
     sections: [
