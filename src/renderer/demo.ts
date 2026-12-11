@@ -87,6 +87,7 @@ const sigs: Signature[] = [{ id: 's1', name: 'THEMADLIONS', html: '<b>Alex Konst
 let settings: Settings = { ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false }
 // ?dark: the App Store's dark picture (.github/workflows/appstore.yml)
 if (typeof location !== 'undefined' && /[?&]dark\b/.test(location.search)) settings = { ...settings, appearance: 'dark' }
+if (typeof location !== 'undefined') { const th = /[?&]theme=(\w+)/.exec(location.search)?.[1]; if (th) settings = { ...settings, theme: th as Settings['theme'] } }
 const outbox: (OutboxItem & { draft: Draft })[] = []
 const snoozes: (SnoozedItem & { msgId: string; origin: string; timer?: ReturnType<typeof setTimeout> })[] = []
 const pending = new Map<string, { ids: string[]; from: Map<string, string>; timer: ReturnType<typeof setTimeout> }>()
