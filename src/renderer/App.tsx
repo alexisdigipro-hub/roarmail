@@ -22,6 +22,10 @@ import { useSenderIcons } from './senders'
 import { blockableDomain, emailDomain } from '../main/shield'
 import { WhatsNewHost } from './whatsnew'
 
+type RailSize = 'small' | 'normal' | 'wide'
+const RAIL_SIZES: RailSize[] = ['small', 'normal', 'wide']
+const RAIL_W: Record<RailSize, number> = { small: 54, normal: 72, wide: 236 }
+
 const api = window.roarmail
 // the big sheets load the first time they open, not with the window (0.38.0: a lighter start)
 const SettingsSheet = lazy(() => import('./components/SettingsSheet').then((m) => ({ default: m.SettingsSheet })))
@@ -81,8 +85,31 @@ export default function App() {
   const [editFolders, setEditFolders] = useState(false)
   const [hiddenList, setHiddenList] = useState<Folder[]>([])
   useEffect(() => { setEditFolders(false) }, [scope.accountId])
-  const [railWide, setRailWide] = useState(() => { try { return localStorage.getItem('roarmail.railwide') === '1' } catch { return false } })
-  const toggleRail = () => setRailWide((v) => { try { localStorage.setItem('roarmail.railwide', v ? '0' : '1') } catch { /* this run only */ } return !v })
+  // the accounts rail in three sizes (Alex, 11 Dec 2026): small (pictures as small as the tools under them), normal,
+  // wide (names and addresses). The last tool button steps through them; dragging the rail's right edge does too.
+  const [railSize, setRailSizeRaw] = useState<RailSize>(() => {
+    try { const v = localStorage.getItem('roarmail.railsize'); if (v === 'small' || v === 'normal' || v === 'wide') return v; return localStorage.getItem('roarmail.railwide') === '1' ? 'wide' : 'normal' } catch { return 'normal' }
+  })
+  const setRailSize = (v: RailSize) => { setRailSizeRaw(v); try { localStorage.setItem('roarmail.railsize', v) } catch { /* this run only */ } }
+  const railWide = railSize === 'wide'
+  const toggleRail = () => setRailSize(RAIL_SIZES[(RAIL_SIZES.indexOf(railSize) + 1) % RAIL_SIZES.length])
+  const railDrag = (e: React.PointerEvent) => {
+    e.preventDefault()
+    const start = e.clientX, from = RAIL_W[railSize]
+    const el = e.currentTarget as HTMLElement
+    el.setPointerCapture(e.pointerId)
+    const move = (ev: PointerEvent) => {
+      const w = from + ev.clientX - start
+      // the size whose width is nearest to where the edge is
+      const next = RAIL_SIZES.reduce((a, b) => (Math.abs(RAIL_W[b] - w) < Math.abs(RAIL_W[a] - w) ? b : a))
+      setRailSizeRaw(next)
+    }
+    const up = () => {
+      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up)
+      setRailSizeRaw((v) => { try { localStorage.setItem('roarmail.railsize', v) } catch { /* this run only */ } return v })
+    }
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
+  }
   const [toast, setToast] = useState<Toast | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
   const [prefs, setPrefs] = useState<Settings>({ ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false })
@@ -796,8 +823,9 @@ export default function App() {
   return (
     <div className={`app ${intro ? 'intro' : ''}`} style={{ ['--w-folders' as any]: `${widths.folders}px`, ['--w-list' as any]: `${widths.list}px` }}>
       {/* the rail opens wide to show each account's name and address next to its picture (29 Oct 2026) */}
-      <nav className={`rail ${railWide ? 'wide' : ''}`}>
+      <nav className={`rail ${railSize}`}>
         <div className="drag" />
+        <div className="rail-grip" title={t.railSize} onPointerDown={railDrag} onDoubleClick={toggleRail} />
         {prefs.unifiedInbox && (
           <button className="acc-line" title={t.allInboxes} onClick={() => setScope({ accountId: 'all', role: 'inbox' })}>
             <span className={`acc all ${scope.accountId === 'all' ? 'on' : ''}`}><Icon name="inbox" size={20} /></span>
@@ -830,7 +858,7 @@ export default function App() {
           <button className={`acc tool-btn ${filesOpen ? 'on-tool' : ''}`} title={t.fi_title} onClick={() => setFilesOpen(true)}><Icon name="clip" size={16} /></button>
           <button className={`acc tool-btn ${statsOpen ? 'on-tool' : ''}`} title={t.st_title} onClick={() => setStatsOpen(true)}><Icon name="chart" size={16} /></button>
           <button className="acc tool-btn" title={t.settings} onClick={() => setSettingsOpen(true)}><Icon name="gear" size={16} /></button>
-          <button className={`acc tool-btn ${railWide ? 'on-tool' : ''}`} title={railWide ? t.railIcons : t.railNames} onClick={toggleRail}><Icon name="sidebar" size={16} /></button>
+          <button className={`acc tool-btn ${railSize !== 'normal' ? 'on-tool' : ''}`} title={`${t.railSize}: ${railSize === 'small' ? t.railSmall : railSize === 'wide' ? t.railWide : t.railNormal}`} onClick={toggleRail}><Icon name="sidebar" size={16} /></button>
         </div>
       </nav>
 
