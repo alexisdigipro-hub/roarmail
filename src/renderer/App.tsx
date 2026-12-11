@@ -113,6 +113,7 @@ export default function App() {
   const [toast, setToast] = useState<Toast | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
   const [prefs, setPrefs] = useState<Settings>({ ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false })
+  const auraHead = prefs.theme === 'aura'
   const [locked, setLocked] = useState(false)
   const [syncing, setSyncing] = useState<Record<string, boolean>>({})
   const [update, setUpdate] = useState<{ status: string; version: string } | null>(null)
@@ -964,10 +965,11 @@ export default function App() {
       )}
       {<Splitter col="folders" width={widths.folders} onChange={setWidth} title={t.resizeCol} />}
 
+      {/* Aura's list head is two rows (Alex, 11 Dec 2026): the search, then the filter buttons with New */}
       <section className="list" ref={listRef}>
-        <div className="list-head">
+        <div className={`list-head ${auraHead ? 'two-rows' : ''}`}>
           <div className="drag" />
-          <div className="row">
+          {!auraHead && <div className="row">
             <h3 className="grow ellipsis" key={title}>{title}</h3>
             {binRole && !results && list.length > 0 && (
               <button className="pill small ghost" onClick={() => emptyBin(scope.folderId ? { folderId: scope.folderId } : { role: binRole })}>
@@ -978,20 +980,20 @@ export default function App() {
               <button className="pill small ghost" title={t.pm_unsubHint} onClick={unsubUnopened}>{t.pm_unsub}</button>
             )}
             <button className="tool compose-btn" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="newmail" size={17} /><span>{t.newShort}</span></button>
-          </div>
-          {(searchOpen || query) && (
+          </div>}
+          {(auraHead || searchOpen || query) && (
             <label className="search search-cap">
               <Icon name="search" size={15} />
               <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={scope.accountId === 'all' ? t.searchAll : `${t.searchIn} ${accounts.find((a) => a.id === scope.accountId)?.description || accounts.find((a) => a.id === scope.accountId)?.email || ''}`.trim()}
                 onBlur={() => { if (!query.trim()) setSearchOpen(false) }} />
-              <button title={t.cancel} onMouseDown={(e) => e.preventDefault()} onClick={closeSearch}><Icon name="close" size={13} /></button>
+              {(!auraHead || query) && <button title={t.cancel} onMouseDown={(e) => e.preventDefault()} onClick={closeSearch}><Icon name="close" size={13} /></button>}
             </label>
           )}
-          {!results && !searchOpen && (<>
+          {!results && (auraHead || !searchOpen) && (<>
             <div className="filters" ref={filterSwipe.ref}>
               <div className="pill-group lens filter-lens" ref={filterLens}>
-              <button className="tool small" title={`${t.search} (/)`} onClick={openSearch}><Icon name="search" size={15} /></button>
-              <span className="sep" />
+              {!auraHead && <button className="tool small" title={`${t.search} (/)`} onClick={openSearch}><Icon name="search" size={15} /></button>}
+              {!auraHead && <span className="sep" />}
               {FILTERS.map(([f, icon, label]) => (
                 <button key={f} className={`tool small ${scope.filter === f ? 'on-filter lens-pick' : ''} ${f === 'promos' ? 'promo-btn' : ''}`} title={t[label]}
                   onClick={() => setScope((s) => ({ ...s, filter: s.filter === f ? undefined : f }))}><Icon name={icon} size={15} filled={f === 'flagged' && scope.filter === f} />
@@ -1018,6 +1020,13 @@ export default function App() {
               </div>
               <span className="grow" />
               {searching && <span className="muted small">{t.searchingServers}</span>}
+              {/* Aura (Alex, 11 Dec 2026): no title row; Empty Trash and New ride at the end of the buttons' row */}
+              {auraHead && binRole && list.length > 0 && (
+                <button className="pill small ghost" onClick={() => emptyBin(scope.folderId ? { folderId: scope.folderId } : { role: binRole })}>
+                  {binRole === 'spam' ? t.fm_emptyJunk : t.fm_emptyTrash}
+                </button>
+              )}
+              {auraHead && <button className="tool new-plus" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="plus" size={18} /></button>}
               {pop === 'day' && (
                 <div className="pop day-pop" onKeyDown={(e) => { if (e.key === 'Escape') setPop(null) }}>
                   <input type="date" value={dayPick} autoFocus onChange={(e) => setDayPick(e.target.value)} />
