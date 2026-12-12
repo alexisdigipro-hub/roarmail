@@ -2025,8 +2025,7 @@ html:root .read > .subject + .card.big-read > .head .who b { font-size: 19.5px; 
 html:root .read > .subject + .card.big-read > .head .who-line { flex-wrap: wrap; row-gap: 2px; white-space: normal; }
 html:root .read > .subject + .card.big-read > .head .who-line .head-sub { flex-basis: 100%; font-size: 15px !important; white-space: nowrap; }
 html:root .read > .subject + .card.big-read > .head .head-rt > .head-when { font-size: 15px !important; }
-html:root .read > .subject + .card.big-read > .head .card-tools .tool.small { width: 36px; height: 36px; }
-html:root .read > .subject + .card.big-read > .head .card-tools svg { width: 19px; height: 19px; }
+/* the capsule of actions keeps its size in the big head (Alex, 12 Dec 2026: "not this to grow either") */
 
 /* a new message's window (Alex, 12 Dec 2026: "two lines, two curves at the corner"): the card stood flush with the
    window with square corners and a rim, under the Mac's own round corner. It floats now as the main window's columns,
