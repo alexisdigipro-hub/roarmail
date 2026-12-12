@@ -11,6 +11,7 @@ import { fullDate, lang, size, t, when, type Key } from '../i18n'
 import { Icon } from './Icon'
 import { FOLD_CSS, FWD_CSS, foldForwardHeads, foldQuotes, isForward, wireFold, wireForwards } from '../quoteFold'
 import { useSenderIcons } from '../senders'
+import { useReorder } from '../reorder'
 import { SenderHover } from './Contacts'
 
 export type ComposeKind = 'reply' | 'replyAll' | 'forward'
@@ -118,6 +119,7 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   onFind?: (what: { search?: string; day?: number; account?: string; ruleSubject?: string }) => void; onSnooze?: () => void
 }) {
   const [m, setM] = useState<MessageFull | null>(null)
+  const barOrder = useReorder('mailbar')
   // the message's menu (the ⋯ button, or a right-click on its header): a rule, print, PDF, .eml
   const [menu, setMenu] = useState(false)
   const shown = useRef('')
@@ -249,22 +251,22 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
         </div>
         <div className="head-rt">
         {acc && <div className="muted small date" onClick={(e) => e.stopPropagation()}><button type="button" className="acc-dot-btn" title={acc.email} onClick={(e) => accountMenu(e)} onContextMenu={(e) => accountMenu(e)}><i className="acc-dot" style={{ background: acc.color }} /></button></div>}
-        <div className="card-tools" onClick={(e) => e.stopPropagation()}>
+        <div className="card-tools" ref={barOrder} onClick={(e) => e.stopPropagation()}>
           {/* the message's own actions sit with the head, in one capsule (Alex, 12 Dec 2026, 3 of the samples) */}
-          {onTrash && <button className="tool small" title={t.trashIt} onClick={onTrash}><Icon name="trash" size={15} /></button>}
-          <button className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={15} /></button>
-          <button className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={15} /></button>
-          <button className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={15} /></button>
+          {onTrash && <button data-k="trash" className="tool small" title={t.trashIt} onClick={onTrash}><Icon name="trash" size={15} /></button>}
+          <button data-k="reply" className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={15} /></button>
+          <button data-k="replyAll" className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={15} /></button>
+          <button data-k="forward" className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={15} /></button>
           {onThread && <>
-            <span className="cap-sep" />
-            <button className="tool small" title={`${t.archiveIt} (E)`} onClick={() => onThread('archive')}><Icon name="archive" size={15} /></button>
-            <button className="tool small" title={`${t.moveTo} (M)`} onClick={() => onThread('move')}><Icon name="folder" size={15} /></button>
-            <button className="tool small" title={`${t.snoozeIt} (B)`} onClick={() => onThread('snooze')}><Icon name="clock" size={15} /></button>
-            <button className={`tool small ${flagged ? 'on' : ''}`} title={`${flagged ? t.unflag : t.flag} (S)`} onClick={() => onThread(flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={flagged} /></button>
-            <button className="tool small" title={`${t.markUnread} (U)`} onClick={() => onThread('unseen')}><Icon name="unread" size={15} /></button>
-            <span className="cap-sep" />
+            <span data-k="sep1" className="cap-sep" />
+            <button data-k="archive" className="tool small" title={`${t.archiveIt} (E)`} onClick={() => onThread('archive')}><Icon name="archive" size={15} /></button>
+            <button data-k="move" className="tool small" title={`${t.moveTo} (M)`} onClick={() => onThread('move')}><Icon name="folder" size={15} /></button>
+            <button data-k="snooze" className="tool small" title={`${t.snoozeIt} (B)`} onClick={() => onThread('snooze')}><Icon name="clock" size={15} /></button>
+            <button data-k="flag" className={`tool small ${flagged ? 'on' : ''}`} title={`${flagged ? t.unflag : t.flag} (S)`} onClick={() => onThread(flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={flagged} /></button>
+            <button data-k="unread" className="tool small" title={`${t.markUnread} (U)`} onClick={() => onThread('unseen')}><Icon name="unread" size={15} /></button>
+            <span data-k="sep2" className="cap-sep" />
           </>}
-          <button className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
+          <button data-k="block" className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
             onClick={() => {
               if (!blocked && !confirm(`${t.blockQ}\n\n${m.fromEmail}`)) return
               // the address and the name from any address; the message goes to Junk (2 Nov 2026), unblocking takes both off
@@ -273,11 +275,11 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
               setBlocked(!blocked); setNote(blocked ? '' : t.blockedNote)
             }}><Icon name="block" size={16} /></button>
           {/* what the ⋯ menu held, as buttons of their own (Alex, 12 Dec 2026: "everything in this bar, no dots") */}
-          <span className="cap-sep" />
-          <button className="tool small" title={t.mm_print} onClick={() => pick('print')}><Icon name="print" size={15} /></button>
-          <button className="tool small" title={t.mm_pdf} onClick={() => pick('pdf')}><Icon name="download" size={15} /></button>
+          <span data-k="sep3" className="cap-sep" />
+          <button data-k="print" className="tool small" title={t.mm_print} onClick={() => pick('print')}><Icon name="print" size={15} /></button>
+          <button data-k="pdf" className="tool small" title={t.mm_pdf} onClick={() => pick('pdf')}><Icon name="download" size={15} /></button>
           {/* the less used ones under ⋯ (Alex, 12 Dec 2026) */}
-          <button className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
+          <button data-k="more" className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
         </div>
         </div>
       </header>
