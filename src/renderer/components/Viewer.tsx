@@ -128,6 +128,14 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   const [blocked, setBlocked] = useState(false)
   const [note, setNote] = useState('')
   const senderPic = useSenderIcons(m ? [m.fromEmail] : [], prefs.senderPictures)
+  // the arrow on the head's foot (Alex, 12 Dec 2026): the head and the mail half as big again, kept for every mail
+  const [big, setBigState] = useState(() => { try { return localStorage.getItem('roarmail.bigRead') === '1' } catch { return false } })
+  useEffect(() => {
+    const on = (e: Event) => setBigState((e as CustomEvent<boolean>).detail)
+    window.addEventListener('roarmail-big', on)
+    return () => window.removeEventListener('roarmail-big', on)
+  }, [])
+  const setBig = (v: boolean) => { try { localStorage.setItem('roarmail.bigRead', v ? '1' : '0') } catch { /* ignore */ } window.dispatchEvent(new CustomEvent('roarmail-big', { detail: v })) }
 
   useEffect(() => {
     let live = true
@@ -241,15 +249,19 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   }
 
   return (
-    <article className={`card ${isLast ? 'last' : ''}`}>
+    <article className={`card ${isLast ? 'last' : ''} ${big ? 'big-read' : ''}`}>
       <header className="head" onClick={onFold} style={{ cursor: onFold ? 'pointer' : undefined }} onContextMenu={(e) => moreMenu(e)}>
         {(() => { const pic = accounts.find((a) => a.email.toLowerCase() === m.fromEmail)?.avatar || senderPic(m.fromEmail); return (
           <div className={`avatar ${pic ? 'pic' : ''}`} style={{ background: pic ? '#fff' : tint(m.fromEmail) }}>{pic ? <img src={pic} alt="" /> : initials(m.fromName || m.fromEmail)}</div>) })()}
         <div className="who">
-          <div><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover> <span className="head-when muted small" onClick={(e) => e.stopPropagation()}>· <button type="button" className="addr" title={t.dm_title} onClick={(e) => dateMenu(e)} onContextMenu={(e) => dateMenu(e)}>{fullDate(m.date)}</button></span></div>
-          <div className="muted small head-sub">{m.fromName && <><button type="button" className="addr muted" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromEmail}</button> · </>}{t.to}: {chips(m.to)}{m.cc.length > 0 && <> · {t.cc}: {chips(m.cc)}</>}</div>
+          <div className="who-line"><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover>
+            {/* the addresses on the name's line (Alex, 12 Dec 2026), the date over at the right */}
+            <span className="head-sub">{m.fromName && <button type="button" className="addr" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromEmail}</button>}
+              <span className="head-to"><Icon name="forward" size={11} /> {chips(m.to)}{m.cc.length > 0 && <> · {t.cc}: {chips(m.cc)}</>}</span></span>
+          </div>
         </div>
         <div className="head-rt">
+        <span className="head-when" onClick={(e) => e.stopPropagation()}><button type="button" className="addr" title={t.dm_title} onClick={(e) => dateMenu(e)} onContextMenu={(e) => dateMenu(e)}>{fullDate(m.date)}</button></span>
         {acc && <div className="muted small date" onClick={(e) => e.stopPropagation()}><button type="button" className="acc-dot-btn" title={acc.email} onClick={(e) => accountMenu(e)} onContextMenu={(e) => accountMenu(e)}><i className="acc-dot" style={{ background: acc.color }} /></button></div>}
         <div className="card-tools" ref={barOrder} onClick={(e) => e.stopPropagation()}>
           {/* the message's own actions sit with the head, in one capsule (Alex, 12 Dec 2026, 3 of the samples) */}
@@ -282,6 +294,8 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
           <button data-k="more" className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
         </div>
         </div>
+        <button type="button" className="head-grow" title={big ? t.readSmaller : t.readBigger} aria-label={big ? t.readSmaller : t.readBigger}
+          onClick={(e) => { e.stopPropagation(); setBig(!big) }}><Icon name="chevron" size={12} /></button>
       </header>
 
       {m.invite && <InviteCard m={m} invite={m.invite} />}
@@ -297,7 +311,7 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
         </div>
       )}
 
-      <Body m={m} images={images && !prefs.privacyMode} prefs={prefs} shown={shown} renderBanner={(blocked) => blocked && prefs.privacyMode ? (
+      <Body m={m} big={big} images={images && !prefs.privacyMode} prefs={prefs} shown={shown} renderBanner={(blocked) => blocked && prefs.privacyMode ? (
         <div className="banner"><Icon name="shield" size={16} /> <span>{t.privacyModeOn}</span></div>
       ) : blocked && !images ? (
         <div className="banner"><Icon name="image" size={16} /> <span>{t.images}</span>
@@ -365,9 +379,17 @@ function SecurityBanner({ m }: { m: MessageFull }) {
 }
 
 // the message body in a sandboxed frame: no scripts, links open in the browser, remote images on request
-export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull; images: boolean; prefs: Settings; renderBanner: (blocked: boolean) => ReactNode; shown?: { current: string } }) {
+export function Body({ m, big, images, prefs, renderBanner, shown }: { m: MessageFull; big?: boolean; images: boolean; prefs: Settings; renderBanner: (blocked: boolean) => ReactNode; shown?: { current: string } }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(120)
+  // the mail's letters half as big again while the head is open big (Alex, 12 Dec 2026)
+  const zoomFrame = () => {
+    const doc = frame.current?.contentDocument
+    if (!doc?.documentElement) return
+    doc.documentElement.style.zoom = big ? '1.5' : ''
+    setHeight(Math.max(60, doc.documentElement.scrollHeight))
+  }
+  useEffect(() => { zoomFrame() }, [big])
   const [hover, setHover] = useState('')
   const [sheet, setSheet] = useState<{ url: string; host: string; warnings: LinkWarning[] } | null>(null)
   useEscape(() => setSheet(null), !!sheet)
@@ -451,6 +473,7 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
       doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', fit))
       wireFold(doc, fit)
       wireForwards(doc, fit)
+      zoomFrame()
       // hovering a link shows where it really goes; a link that looks wrong asks first
       doc.addEventListener('mouseover', (e) => {
         const a = (e.target as Element).closest?.('a,area')

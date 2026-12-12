@@ -14,6 +14,19 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.10',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'A mail\'s head on one line: the name, the addresses beside it, the date at the right.', el: 'Η κεφαλή του mail σε μία γραμμή: το όνομα, δίπλα τα mail, η ημερομηνία δεξιά.' },
+        { en: 'The small arrow under a mail\'s head makes the head and the mail half as big again, for easier reading. Press it again to go back.', el: 'Το βελάκι κάτω από την κεφαλή μεγαλώνει την κεφαλή και το mail κατά 50%, για πιο άνετο διάβασμα. Πάτα το ξανά για να γυρίσει.' },
+        { en: 'In the list, each mail\'s account shows as a thin ring of its colour round the picture.', el: 'Στη λίστα, ο λογαριασμός κάθε mail φαίνεται ως λεπτό δαχτυλίδι στο χρώμα του γύρω από τη φωτογραφία.' },
+        { en: 'A trash in the filter bar: faint with nothing chosen, deletes what you pick. New installs start both bars in a tidy order.', el: 'Κάδος στη μπάρα των φίλτρων: αχνός όταν δεν έχεις διαλέξει κάτι, σβήνει ό,τι διαλέξεις. Οι νέες εγκαταστάσεις ξεκινούν τις δύο μπάρες με τακτοποιημένη σειρά.' },
+        { en: 'A new message\'s window has one clean rounded corner.', el: 'Το παράθυρο του νέου μηνύματος έχει μία καθαρή στρογγυλή γωνία.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.9',
     date: '2026-12-12',
     sections: [
