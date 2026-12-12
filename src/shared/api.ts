@@ -301,6 +301,8 @@ export interface Settings {
   accent: string
   font: 'system' | 'inter' | 'manrope' | 'dmsans' | 'grotesk' | 'serif' | 'mono' | 'roboto' | 'opensans' | 'notosans' | 'fira' | 'plex' | 'ubuntu' | 'commissioner' | 'sourcesans' | 'comfortaa' | 'notoserif'
   density: 'relaxed' | 'standard' | 'tight'
+  /** room between the mails in the list, 0 (tight) to 10 (airy); 5 is the old Standard (Alex, 12 Dec 2026) */
+  rowSpace: number
   /** corner radius in px, 4 to 16 */
   radius: number
   motion: boolean

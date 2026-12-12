@@ -35,7 +35,7 @@ import '@fontsource/noto-serif/600.css'
 import type { Settings } from '../shared/api'
 
 export const LOOK_DEFAULTS = {
-  theme: 'simba', accent: 'red', font: 'system', density: 'standard', radius: 12,
+  theme: 'simba', accent: 'red', font: 'system', density: 'standard', rowSpace: 5, radius: 12,
   motion: true, focusRings: false, glass: true, textSize: 2, lite: false,
   listFont: 'system', listSize: 14, messageFont: 'system', composeFont: '', monoFont: 'mono', plainMono: false,
   quoteColors: true, quote1: '#6d5dfc', quote2: '#1fa3b8', quote3: '#3fae49',
@@ -119,7 +119,12 @@ export function applyLook(s: Settings) {
   if (s.glassAvatars) r.dataset.glassAv = '1'; else delete r.dataset.glassAv
   const f = FONTS.find(([k]) => k === s.font)
   if (f && s.font !== 'system') { r.style.setProperty('--font', f[2]); r.dataset.font = s.font } else { r.style.removeProperty('--font'); delete r.dataset.font }
-  r.dataset.density = s.density || 'standard'
+  // the list's rows: the slider sets the room above and under each mail and the gap between them; its ends also take
+  // Tight's and Relaxed's smaller / larger pictures and folders
+  const rs = Math.max(0, Math.min(10, Number(s.rowSpace ?? 5)))
+  r.style.setProperty('--row-py', `${(3 + rs * 1.6).toFixed(1)}px`)
+  r.style.setProperty('--row-gap', `${Math.round(rs * 0.5)}px`)
+  r.dataset.density = rs <= 2 ? 'tight' : rs >= 8 ? 'relaxed' : 'standard'
   const rad = Number(s.radius) || 12
   r.style.setProperty('--r', `${rad}px`)
   r.style.setProperty('--R', `${Math.round(rad * 1.6)}px`)

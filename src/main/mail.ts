@@ -61,7 +61,7 @@ const SETTINGS: Settings = {
   undoSendSeconds: 5, swipeLeft: 'trash', swipeRight: 'archive', composeIn: 'window',
   blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15,
   runAtLogin: false, appearance: 'system',
-  theme: 'simba', accent: 'red', font: 'system', density: 'standard', radius: 12,
+  theme: 'simba', accent: 'red', font: 'system', density: 'standard', rowSpace: 5, radius: 12,
   motion: true, focusRings: false, glass: true, textSize: 2, lite: false,
   checkEvery: 5, newMailSound: 'system', actionSounds: false, dockBadge: 'inbox', notifyFor: 'inbox',
   downloadsFolder: '', retrySending: true, remoteImages: true, searchTrash: true, searchJunk: true,
@@ -3283,6 +3283,9 @@ export class MailService {
     s.undoSendSeconds = Math.max(0, Math.min(30, s.undoSendSeconds))
     s.lockAfter = Math.max(0, s.lockAfter)
     s.radius = Math.max(4, Math.min(16, s.radius))
+    // the slider took Spacing's place: an old Relaxed / Tight becomes its spot on the slider
+    if (m.get('rowSpace') == null) s.rowSpace = s.density === 'relaxed' ? 8 : s.density === 'tight' ? 2 : 5
+    s.rowSpace = Math.max(0, Math.min(10, Math.round(s.rowSpace)))
     s.textSize = Math.max(0, Math.min(4, s.textSize))
     s.checkEvery = [0, 1, 5, 15, 30, 60].includes(s.checkEvery) ? s.checkEvery : 5
     s.listSize = Math.max(11, Math.min(20, s.listSize))
