@@ -34,7 +34,7 @@ export function useWidths() {
 }
 
 /** a handle in the gap after a column: drag it sideways, double-click it for the first width back, or use the arrow keys */
-export function Splitter({ col, width, onChange, title }: { col: Col; width: number; onChange: (c: Col, v: number) => void; title: string }) {
+export function Splitter({ col, width, onChange, title }: { col: Col; width: number; onChange: (c: Col, v: number) => void; title?: string }) {
   const [active, setActive] = useState(false)
 
   const down = (e: PointerEvent<HTMLDivElement>) => {

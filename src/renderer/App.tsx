@@ -1,6 +1,6 @@
 // RoarMail's window, laid out like Airmail: accounts rail, folders, conversation list, reader.
 import { useEscape } from './escape'
-import { GENERAL_DEFAULTS, LOOK_DEFAULTS, applyLook, useLens } from './look'
+import { GENERAL_DEFAULTS, LOOK_DEFAULTS, applyLook, rowVars, useLens } from './look'
 import { useSwipeTabs } from './swipe'
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from 'react'
 import type { Account, Action, Folder, ListFilter, ListScope, ListSort, MessageFull, MessageRow, OutboxItem, PromoCount, RoarProject, Rule, Settings, SwipeAction } from '../shared/api'
@@ -139,22 +139,40 @@ export default function App() {
     let sc: HTMLElement | null = box
     while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement
     const y0 = e.clientY, from = Number(prefsRef.current.rowSpace ?? 5)
-    let v = from
-    document.documentElement.classList.add('seam-drag')
-    const move = (ev: PointerEvent) => {
-      const next = Math.max(-2, Math.min(10, from + Math.round((ev.clientY - y0) / 14)))
-      if (next === v) return
-      v = next
+    // the rows follow the pointer smoothly (any fraction, one frame at a time); on letting go they glide to the
+    // nearest step. Only CSS variables change while dragging: nothing in the list is drawn again.
+    let v = from, want = from, frame = 0
+    const root = document.documentElement
+    root.classList.remove('seam-settle'); root.classList.add('seam-drag')
+    const paint = () => {
+      frame = 0
+      if (want === v) return
+      v = want
       const top0 = row.getBoundingClientRect().top
-      const s2 = { ...prefsRef.current, rowSpace: v }
-      applyLook(s2); prefsRef.current = s2; setPrefs(s2)
+      rowVars(v)
       // the row being dragged stays under the pointer
       if (sc) sc.scrollTop += row.getBoundingClientRect().top - top0
     }
+    const move = (ev: PointerEvent) => {
+      // a soft pull past the ends, so they are felt rather than hit
+      // above 0 a step every 18 px; under it the preview and the subject each fold over 46 px, so they go gently
+      const toV = (px: number) => { const a = from >= 0 ? from * 18 : from * 46; const q = a + px; return q >= 0 ? q / 18 : q / 46 }
+      let x = toV(ev.clientY - y0)
+      if (x > 10) x = 10 + (x - 10) * 0.15
+      if (x < -2) x = -2 + (x + 2) * 0.15
+      want = Math.max(-2.3, Math.min(10.3, x))
+      if (!frame) frame = requestAnimationFrame(paint)
+    }
     const up = () => {
       box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up)
-      document.documentElement.classList.remove('seam-drag')
-      if (v !== from) api.setSetting('rowSpace', v)
+      if (frame) { cancelAnimationFrame(frame); frame = 0 }
+      const end = Math.max(-2, Math.min(10, Math.round(want)))
+      root.classList.remove('seam-drag'); root.classList.add('seam-settle')
+      rowVars(end, true)
+      setTimeout(() => root.classList.remove('seam-settle'), 380)
+      const s2 = { ...prefsRef.current, rowSpace: end }
+      prefsRef.current = s2; setPrefs(s2)
+      if (end !== from) api.setSetting('rowSpace', end)
     }
     box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up)
   }
@@ -907,7 +925,7 @@ export default function App() {
           <button className={`acc tool-btn ${railSize !== 'normal' ? 'on-tool' : ''}`} title={`${t.railSize}: ${railSize === 'small' ? t.railSmall : railSize === 'wide' ? t.railWide : t.railNormal}`} onClick={toggleRail}><Icon name="sidebar" size={16} /></button>
         </div>
       </nav>
-      <div className="rail-gap"><div className="rail-grip" title={t.railSize} onPointerDown={railDrag} onDoubleClick={toggleRail} /></div>
+      <div className="rail-gap"><div className="rail-grip" onPointerDown={railDrag} onDoubleClick={toggleRail} /></div>
 
       {scope.accountId === 'all' && (
         <aside className="folders">
@@ -1009,7 +1027,7 @@ export default function App() {
           </div>
         </aside>
       )}
-      {<Splitter col="folders" width={widths.folders} onChange={setWidth} title={t.resizeCol} />}
+      {<Splitter col="folders" width={widths.folders} onChange={setWidth} />}
 
       {/* Aura's list head is two rows (Alex, 11 Dec 2026): the search, then the filter buttons with New */}
       <section className="list" ref={listRef}>
@@ -1030,7 +1048,7 @@ export default function App() {
           {(auraHead || searchOpen || query) && (<div className="search-row">
             <label className="search search-cap">
               <Icon name="search" size={15} />
-              <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={scope.accountId === 'all' ? t.searchAll : `${t.searchIn} ${accounts.find((a) => a.id === scope.accountId)?.description || accounts.find((a) => a.id === scope.accountId)?.email || ''}`.trim()}
+              <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t.searchAll}
                 onBlur={() => { if (!query.trim()) setSearchOpen(false) }} />
               {(!auraHead || query) && <button title={t.cancel} onMouseDown={(e) => e.preventDefault()} onClick={closeSearch}><Icon name="close" size={13} /></button>}
             </label>
@@ -1158,7 +1176,7 @@ export default function App() {
           </div>
         )}
       </section>
-      <Splitter col="list" width={widths.list} onChange={setWidth} title={t.resizeCol} />
+      <Splitter col="list" width={widths.list} onChange={setWidth} />
 
       {chosen.length > 1 ? (
         <section className="viewer empty multi">
