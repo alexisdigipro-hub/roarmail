@@ -1964,3 +1964,9 @@ html:root .read > .subject + .card > .head .who { line-height: 1.2; }
 html:root .read > .subject + .card > .head .who b { font-size: 13px; }
 html:root .read > .subject + .card > .head .head-sub, html:root .read > .subject + .card > .head .head-when { font-size: 11px; }
 html:root .read > .subject + .card > .head .card-tools .tool.small { width: 27px; height: 27px; }
+
+/* the same room above the cards as at their sides (Alex, 12 Dec 2026): the search card 9 px from the list's top and
+   sides; the mail's head card 9 px from the reader's top and sides too, aligned with the search card */
+html:root .list-head.two-rows { margin-top: 8px !important; }
+html:root .viewer > .toolbar.view-drag { height: 8px; }
+html:root .read > .subject, html:root .read > .subject + .card > .head { margin-left: calc(9px - var(--read-pad, 29px)); margin-right: calc(9px - var(--read-pad, 29px)); }
