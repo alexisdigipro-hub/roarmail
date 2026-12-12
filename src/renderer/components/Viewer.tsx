@@ -312,7 +312,7 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
       ) : null} />
 
       {m.attachments.length > 0 && (
-        <div className="atts" style={{ ['--att-n' as any]: Math.min(4, m.attachments.length) }}>
+        <div className="atts">
           {m.attachments.map((a) => (
             <div className="att" key={a.id} onContextMenu={(e) => fileMenu(e, a)}>
               <span className="att-kind" data-k={attKind(a.filename)}>{(a.filename.split('.').pop() || '').slice(0, 4).toUpperCase() || '·'}</span>
