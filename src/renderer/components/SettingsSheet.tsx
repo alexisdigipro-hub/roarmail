@@ -311,10 +311,8 @@ function Search({ s, set }: { s: Settings; set: Set }) {
 /** Look > Theme: RoarMe's look settings */
 function Theme({ s, set }: { s: Settings; set: Set }) {
   const modes: [Settings['appearance'], string][] = [['system', t.ap_auto], ['dark', t.ap_dark], ['light', t.ap_light]]
-  const dens: [Settings['density'], string][] = [['relaxed', t.den_relaxed], ['standard', t.den_standard], ['tight', t.den_tight]]
   const themeSeg = useLens<HTMLDivElement>(s.theme)
   const modeSeg = useLens<HTMLDivElement>(s.appearance)
-  const denSeg = useLens<HTMLDivElement>(s.density)
   return (
     <div className="stack">
       <div className="set-preview">
@@ -353,10 +351,8 @@ function Theme({ s, set }: { s: Settings; set: Set }) {
             {FONTS.map(([k, label, fam]) => <option key={k} value={k} style={{ fontFamily: fam }}>{label}</option>)}
           </select>
         </Line>
-        <Line label={t.density}>
-          <div className="seg lens" ref={denSeg}>
-            {dens.map(([k, label]) => <button key={k} className={s.density === k ? 'on' : ''} onClick={() => set('density', k)}>{label}</button>)}
-          </div>
+        <Line label={<>{t.rowSpace} <b className="muted">{s.rowSpace <= 2 ? t.den_tight : s.rowSpace >= 8 ? t.den_relaxed : t.den_standard}</b></>}>
+          <input type="range" min={0} max={10} step={1} value={s.rowSpace ?? 5} onChange={(e) => set('rowSpace', Number(e.target.value))} />
         </Line>
         <Line label={<>{t.corners} <b className="muted">{s.radius}px</b></>}>
           <input type="range" min={4} max={16} step={2} value={s.radius} onChange={(e) => set('radius', Number(e.target.value))} />
