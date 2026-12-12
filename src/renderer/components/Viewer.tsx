@@ -9,7 +9,7 @@ import { checkLink, isTracker, stripTracking, type LinkWarning } from '../privac
 import { FONTS, TEXT_SIZES, fontStack, useLens } from '../look'
 import { fullDate, lang, size, t, when, type Key } from '../i18n'
 import { Icon } from './Icon'
-import { FOLD_CSS, foldQuotes, isForward, wireFold } from '../quoteFold'
+import { FOLD_CSS, FWD_CSS, foldForwardHeads, foldQuotes, isForward, wireFold, wireForwards } from '../quoteFold'
 import { useSenderIcons } from '../senders'
 import { SenderHover } from './Contacts'
 
@@ -259,14 +259,20 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
         {(() => { const pic = accounts.find((a) => a.email.toLowerCase() === m.fromEmail)?.avatar || senderPic(m.fromEmail); return (
           <div className={`avatar ${pic ? 'pic' : ''}`} style={{ background: pic ? '#fff' : tint(m.fromEmail) }}>{pic ? <img src={pic} alt="" /> : initials(m.fromName || m.fromEmail)}</div>) })()}
         <div className="who">
-          <div><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover> {m.fromName && <button type="button" className="addr muted" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>&lt;{m.fromEmail}&gt;</button>}</div>
-          <div className="muted small">{t.to}: {chips(m.to)}{m.cc.length > 0 && <> · {t.cc}: {chips(m.cc)}</>}</div>
+          <div><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover></div>
+          <div className="muted small head-sub">{m.fromName && <><button type="button" className="addr muted" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromEmail}</button> · </>}{t.to}: {chips(m.to)}{m.cc.length > 0 && <> · {t.cc}: {chips(m.cc)}</>}</div>
         </div>
+        <div className="head-rt">
         <div className="muted small date" onClick={(e) => e.stopPropagation()}>
           <button type="button" className="addr" title={t.dm_title} onClick={(e) => dateMenu(e)} onContextMenu={(e) => dateMenu(e)}>{fullDate(m.date)}</button>
           {acc && <button type="button" className="acc-dot-btn" title={acc.email} onClick={(e) => accountMenu(e)} onContextMenu={(e) => accountMenu(e)}><i className="acc-dot" style={{ background: acc.color }} /></button>}
         </div>
         <div className="card-tools" onClick={(e) => e.stopPropagation()}>
+          {/* the message's own actions sit with the head, in one capsule (Alex, 12 Dec 2026, 3 of the samples) */}
+          {onTrash && <button className="tool small" title={t.trashIt} onClick={onTrash}><Icon name="trash" size={15} /></button>}
+          <button className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={15} /></button>
+          <button className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={15} /></button>
+          <button className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={15} /></button>
           <button className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
             onClick={() => {
               if (!blocked && !confirm(`${t.blockQ}\n\n${m.fromEmail}`)) return
@@ -277,17 +283,8 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
             }}><Icon name="block" size={16} /></button>
           <button className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
         </div>
-      </header>
-
-      {/* the message's own actions on the line under its head, as Apple's Mail (Alex, 8 Dec 2026) */}
-      <div className="mid-line">
-        <div className="mid-tools">
-          {onTrash && <button className="tool small" title={t.trashIt} onClick={onTrash}><Icon name="trash" size={15} /></button>}
-          <button className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={15} /></button>
-          <button className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={15} /></button>
-          <button className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={15} /></button>
         </div>
-      </div>
+      </header>
 
       {m.invite && <InviteCard m={m} invite={m.invite} />}
       <SecurityBanner m={m} />
@@ -412,9 +409,12 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
     DOMPurify.removeAllHooks()
     // the earlier conversation inside a reply folds under a ••• pill (Alex, 8 Dec 2026); a forward stays whole
     let folded = clean
-    if (!isForward(m.subject)) {
+    {
       const d = new DOMParser().parseFromString(clean, 'text/html')
-      if (foldQuotes(d)) folded = d.documentElement.outerHTML
+      let changed = !isForward(m.subject) && foldQuotes(d)
+      // a forward's head shrinks to one line, "Forwarded from … · date" (Alex, 12 Dec 2026)
+      if (foldForwardHeads(d, t.fwdFrom)) changed = true
+      if (changed) folded = d.documentElement.outerHTML
     }
     // Settings > Fonts & colours: the message font (mail without its own), fixed width for plain text, quotes by level
     const font = fontStack(prefs.messageFont, FONTS[0][2])
@@ -426,7 +426,7 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
       : 'blockquote{margin:0 0 0 4px;padding-left:12px;border-left:3px solid #ddd;color:#555}'
     const css = `<style>html,body{margin:0;padding:0;background:#fff;color:#1a1a1a;font:${TEXT_SIZES[prefs.textSize] ?? 15.5}px/1.55 ${font};word-wrap:break-word;overflow-wrap:anywhere}
       body{padding:18px 22px}img{max-width:100%;height:auto}pre.plain{white-space:pre-wrap;font:inherit;margin:0}a{color:#c00000}
-      ${prefs.plainMono ? `pre.plain{font-family:${mono};font-size:.92em}` : ''}${quotes}table{max-width:100%}${FOLD_CSS}</style>`
+      ${prefs.plainMono ? `pre.plain{font-family:${mono};font-size:.92em}` : ''}${quotes}table{max-width:100%}${FOLD_CSS}${FWD_CSS}</style>`
     // with pictures off, the frame itself refuses anything from the network (security review 29 Oct 2026): a <style>
     // block, an entity-hidden address, image-set() or an SVG image could otherwise still call home
     // with pictures on, still only the web: never file: (on Windows //host/x would be a network share that sends the
@@ -452,6 +452,7 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
       sizer.current.observe(doc.body)
       doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', fit))
       wireFold(doc, fit)
+      wireForwards(doc, fit)
       // hovering a link shows where it really goes; a link that looks wrong asks first
       doc.addEventListener('mouseover', (e) => {
         const a = (e.target as Element).closest?.('a,area')

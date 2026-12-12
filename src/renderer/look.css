@@ -1893,3 +1893,21 @@ html:root .atts .att-acts { display: none; flex: none; gap: 0; margin-right: -6p
 html:root .atts .att:hover .att-acts, html:root .atts .att:focus-within .att-acts { display: flex; }
 html:root .atts .att:hover .att-size, html:root .atts .att:focus-within .att-size { display: none; }
 html:root .atts .att-acts .tool.small { width: 26px; height: 26px; }
+
+/* the head of a mail being read (Alex, 12 Dec 2026, 3 of the samples): the subject centred, then one glass card with the
+   sender at the left and the time with the actions, in one capsule, at the right; all on one line */
+html:root .read .subject { text-align: center; font-size: 21px; font-weight: 600; letter-spacing: -.01em; margin: 4px 0 14px; }
+html:root .read .card > .head { align-items: center; gap: 10px; margin-bottom: 14px; padding: 9px 9px 9px 11px; border-radius: 16px;
+  background: var(--glass); box-shadow: inset 0 0 0 1px var(--edge); }
+html:root[data-mode='light'] .read .card > .head { background: rgba(0, 0, 0, .025); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+html:root .read .card > .head .avatar { flex: none; }
+html:root .read .card > .head .who { line-height: 1.3; }
+html:root .read .card > .head .who b { font-weight: 600; font-size: 14px; }
+html:root .read .card > .head .head-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+html:root .read .card > .head .head-rt { flex: none; display: flex; align-items: center; gap: 10px; }
+html:root .read .card > .head .date { font-size: 12px; }
+html:root .read .card > .head .card-tools { margin: 0; gap: 0; padding: 2px; border-radius: 999px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--edge); }
+html:root[data-mode='light'] .read .card > .head .card-tools { background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .09); }
+html:root .read .card > .head .card-tools .tool.small { width: 28px; height: 28px; border-radius: 50%; }
+@container (max-width: 640px) { html:root .read .card > .head { flex-wrap: wrap; } html:root .read .card > .head .head-rt { width: 100%; justify-content: space-between; } }
+@media (max-width: 900px) { html:root .read .card > .head { flex-wrap: wrap; } html:root .read .card > .head .head-rt { margin-left: auto; } }
