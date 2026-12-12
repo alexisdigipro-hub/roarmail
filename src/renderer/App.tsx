@@ -262,6 +262,11 @@ export default function App() {
     if (e.type === 'compose') setCompose({ kind: 'new', to: e.to, subject: e.subject, body: e.body })
     // a message window sent or saved (3 Nov 2026): its toast shows here, with Undo send
     // the Settings window changed something; a panel window asks something of this one (3 Nov 2026)
+    if (e.type === 'appear') {
+      const r = document.documentElement
+      r.classList.remove('app-appear'); void r.offsetWidth; r.classList.add('app-appear')
+      setTimeout(() => r.classList.remove('app-appear'), 700)
+    }
     if (e.type === 'settings') api.settings().then((x) => { setPrefs(x); applyLook(x) }).catch(() => {})
     if (e.type === 'panelAction') {
       const a = e.action
