@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.9',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'Put the buttons of the filter bar and of a mail\'s bar in your own order: right-click the bar or hold a button, they tremble, drag them where you want. Esc or a click outside ends it.', el: 'Βάλε τα κουμπιά της μπάρας των φίλτρων και της μπάρας του mail με τη σειρά που θέλεις: δεξί κλικ στη μπάρα ή κράτα ένα κουμπί, αρχίζουν να τρέμουν, σύρε τα όπου θέλεις. Esc ή κλικ έξω για τέλος.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.8',
     date: '2026-12-12',
     sections: [
