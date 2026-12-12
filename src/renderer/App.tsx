@@ -827,7 +827,6 @@ export default function App() {
       {/* the rail opens wide to show each account's name and address next to its picture (29 Oct 2026) */}
       <nav className={`rail ${railSize}`}>
         <div className="drag" />
-        <div className="rail-grip" title={t.railSize} onPointerDown={railDrag} onDoubleClick={toggleRail} />
         {prefs.unifiedInbox && (
           <button className="acc-line" title={t.allInboxes} onClick={() => setScope({ accountId: 'all', role: 'inbox' })}>
             <span className={`acc all ${scope.accountId === 'all' ? 'on' : ''}`}><Icon name="inbox" size={20} /></span>
@@ -863,6 +862,7 @@ export default function App() {
           <button className={`acc tool-btn ${railSize !== 'normal' ? 'on-tool' : ''}`} title={`${t.railSize}: ${railSize === 'small' ? t.railSmall : railSize === 'wide' ? t.railWide : t.railNormal}`} onClick={toggleRail}><Icon name="sidebar" size={16} /></button>
         </div>
       </nav>
+      <div className="rail-gap"><div className="rail-grip" title={t.railSize} onPointerDown={railDrag} onDoubleClick={toggleRail} /></div>
 
       {scope.accountId === 'all' && (
         <aside className="folders">
