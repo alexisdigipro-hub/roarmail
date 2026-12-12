@@ -35,3 +35,23 @@ if (web && !/[?&]shot\b/.test(location.search)) {
   if (document.body) document.body.appendChild(pill)
   else addEventListener('DOMContentLoaded', () => document.body.appendChild(pill))
 }
+
+// the web preview only: a switch to try what the arrow under a mail's head does (Alex, 12 Dec 2026)
+if (web && !/[?&]shot\b/.test(location.search)) {
+  const box = document.createElement('div')
+  box.className = 'try-arrow'
+  const mode = () => { try { return localStorage.getItem('roarmail.arrowMode') || 'wide' } catch { return 'wide' } }
+  const draw = () => {
+    box.innerHTML = `<span>Arrow under the head</span><button data-m="wide" class="${mode() === 'wide' ? 'on' : ''}">Whole width</button><button data-m="fold" class="${mode() === 'fold' ? 'on' : ''}">Fold the head</button>`
+  }
+  box.addEventListener('click', (e) => {
+    const m = (e.target as HTMLElement).closest('button')?.dataset.m
+    if (!m) return
+    try { localStorage.setItem('roarmail.arrowMode', m) } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent('roarmail-arrowmode', { detail: m }))
+    draw()
+  })
+  draw()
+  if (document.body) document.body.appendChild(box)
+  else addEventListener('DOMContentLoaded', () => document.body.appendChild(box))
+}

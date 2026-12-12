@@ -5,8 +5,8 @@ import { useReorder } from './reorder'
 import { useSwipeTabs } from './swipe'
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from 'react'
 import type { Account, Action, Folder, ListFilter, ListScope, ListSort, MessageFull, MessageRow, OutboxItem, PromoCount, RoarProject, Rule, Settings, SwipeAction } from '../shared/api'
-import { syncLanguage, t, when, type Key } from './i18n'
-import { ICON_NAMES, Icon, folderIcon, iconPng } from './components/Icon'
+import { lang, syncLanguage, t, when, type Key } from './i18n'
+import { ICON_NAMES, Icon, MIcon, folderIcon, iconPng } from './components/Icon'
 import { arrive, leave } from './motion'
 import { AddAccount } from './components/AddAccount'
 import { Viewer, initials, tint, type ComposeKind } from './components/Viewer'
@@ -68,6 +68,25 @@ export default function App() {
   // the calendar and sort pop-overs of the filter bar
   const [pop, setPop] = useState<'day' | 'sort' | null>(null)
   const [dayPick, setDayPick] = useState('')
+  // the ✓ in the filter bar (Alex, 12 Dec 2026): the first press starts picking (a click on a row picks it), and only
+  // then a Select All stands beside it; the ✓ again ends it
+  const [selMode, setSelMode] = useState(false)
+  // the arrow under a mail's head gives the mail the whole width (Alex, 12 Dec 2026: "to make room for the mail"):
+  // the folders and the list step aside; Viewer.tsx keeps it in roarmail.bigRead and tells us with roarmail-big
+  const [wideRead, setWideRead] = useState(() => { try { return localStorage.getItem('roarmail.bigRead') === '1' } catch { return false } })
+  useEffect(() => {
+    const on = (e: Event) => setWideRead((e as CustomEvent<boolean>).detail)
+    window.addEventListener('roarmail-big', on)
+    return () => window.removeEventListener('roarmail-big', on)
+  }, [])
+  // what the arrow does, to try both (Alex, 12 Dec 2026: "I have to see it"): 'wide' the whole width, 'fold' the subject
+  // and the head as one slim line; the web preview has a switch for it
+  const [arrowMode, setArrowMode] = useState(() => { try { return localStorage.getItem('roarmail.arrowMode') || 'wide' } catch { return 'wide' } })
+  useEffect(() => {
+    const on = (e: Event) => setArrowMode((e as CustomEvent<string>).detail)
+    window.addEventListener('roarmail-arrowmode', on)
+    return () => window.removeEventListener('roarmail-arrowmode', on)
+  }, [])
   const [adding, setAdding] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Settings opened at a page (Make a Rule from This Sender: Rules, with the rule started)
@@ -235,7 +254,7 @@ export default function App() {
     boot()
     return () => { live = false }
   }, [])
-  useEffect(() => { loadFolders(); loadRows(); setSelected([]) }, [scope])
+  useEffect(() => { loadFolders(); loadRows(); setSelected([]); setSelMode(false) }, [scope])
   // RoarMe's opening: the side from the left, the rows in turn, the reader rising (once)
   useEffect(() => { const h = setTimeout(() => setIntro(false), 1600); return () => clearTimeout(h) }, [])
   // a burst of events (one delete sends several) reloads the list, folders and accounts once, 150 ms after the last
@@ -484,7 +503,7 @@ export default function App() {
   const click = (r: MessageRow, e: MouseEvent) => {
     navWay.current = 'click'
     const k = keyOf(r)
-    if (e.metaKey || e.ctrlKey) {
+    if (e.metaKey || e.ctrlKey || (selMode && !e.shiftKey)) {
       setSelected((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k])); setAnchor(k); tip.current = k
     } else if (e.shiftKey) {
       // no text gets selected on the way
@@ -790,7 +809,7 @@ export default function App() {
       else if (k === 'c' || k === 'n') { e.preventDefault(); setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId }) }
       else if (k === '/') { e.preventDefault(); openSearch() }
       else if (k === 'z') { setToast(null); doUndo() }
-      else if (k === 'Escape') setSelected([])
+      else if (k === 'Escape') { setSelected([]); setSelMode(false) }
       else if (!chosen.length) return
       else if (k === 'e') act(chosen, 'archive')
       else if (k === '#' || k === 'Delete' || k === 'Backspace') act(chosen, 'trash')
@@ -893,7 +912,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app ${intro ? 'intro' : ''}`} style={{ ['--w-folders' as any]: `${widths.folders}px`, ['--w-list' as any]: `${widths.list}px` }}>
+    <div className={`app ${intro ? 'intro' : ''} ${wideRead && current ? (arrowMode === 'fold' ? 'read-fold' : 'read-wide') : ''}`} style={{ ['--w-folders' as any]: `${widths.folders}px`, ['--w-list' as any]: `${widths.list}px` }}>
       {/* the rail opens wide to show each account's name and address next to its picture (29 Oct 2026) */}
       <nav className={`rail ${railSize}`}>
         <div className="drag" />
@@ -1050,7 +1069,9 @@ export default function App() {
             {scope.filter === 'promos' && inboxOf(scope) && !results && !!promos?.senders && (
               <button className="pill small ghost" title={t.pm_unsubHint} onClick={unsubUnopened}>{t.pm_unsub}</button>
             )}
-            <button className="tool compose-btn" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="newmail" size={17} /><span>{t.newShort}</span></button>
+            {selMode ? <button className="pill small sel-all-pill" onClick={() => setSelected(chosen.length === list.length ? [] : list.map(keyOf))}>
+              {chosen.length === list.length && list.length > 0 ? t.selNone : t.selAll}{chosen.length > 0 && <i className="sel-count">{chosen.length}</i>}
+            </button> : <button className="tool compose-btn" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="newmail" size={17} /><span>{t.newShort}</span></button>}
           </div>}
           {(auraHead || searchOpen || query) && (<div className="search-row">
             <label className="search search-cap">
@@ -1059,7 +1080,10 @@ export default function App() {
                 onBlur={() => { if (!query.trim()) setSearchOpen(false) }} />
               {(!auraHead || query) && <button title={t.cancel} onMouseDown={(e) => e.preventDefault()} onClick={closeSearch}><Icon name="close" size={13} /></button>}
             </label>
-            {auraHead && <button className="tool new-plus" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="plus" size={15} /><span>{t.newShort}</span></button>}
+            {auraHead && selMode && <button className="pill small sel-all-pill" onClick={() => setSelected(chosen.length === list.length ? [] : list.map(keyOf))}>
+              {chosen.length === list.length && list.length > 0 ? t.selNone : t.selAll}{chosen.length > 0 && <i className="sel-count">{chosen.length}</i>}
+            </button>}
+            {auraHead && !selMode && <button className="tool new-plus" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="plus" size={15} /><span>{t.newShort}</span></button>}
           </div>)}
           {!results && (auraHead || !searchOpen) && (<>
             <div className="filters" ref={filterSwipe.ref}>
@@ -1085,10 +1109,10 @@ export default function App() {
               <button data-k="trash" className={`tool small ${chosen.length > 1 ? 'danger-tool' : ''}`} disabled={chosen.length < 1}
                 title={chosen.length > 1 ? `${t.trashIt} (${chosen.length})` : t.trashIt}
                 onClick={() => { if (chosen.length === 1 || confirm(t.trashManyQ.replace('{n}', String(chosen.length)))) act(chosen, 'trash') }}><Icon name="trash" size={15} /></button>
-              {/* Select All in every folder (Alex, 25 Nov 2026: "a button to pick all the mails and delete them"); again: none */}
-              <button data-k="all" className={`tool small ${list.length > 1 && chosen.length === list.length ? 'on-filter' : ''}`} disabled={list.length < 2}
-                title={list.length > 1 && chosen.length === list.length ? t.selNone : `${t.selAll} (⌘A)`}
-                onClick={() => setSelected(list.length > 1 && chosen.length === list.length ? (current ? [keyOf(current)] : []) : list.map(keyOf))}><Icon name="check" size={15} /></button>
+              {/* the ✓ starts picking; again: stops and lets go of what was picked (Alex, 12 Dec 2026) */}
+              <button data-k="all" className={`tool small ${selMode ? 'on-filter lens-pick' : ''}`} disabled={!list.length}
+                title={selMode ? t.selDone : t.selStart} aria-pressed={selMode}
+                onClick={() => { if (selMode) { setSelMode(false); setSelected(current ? [keyOf(current)] : []) } else { setSelMode(true); setSelected([]) } }}><Icon name="check" size={15} /></button>
               </div>
               <span className="grow" />
               {searching && <span className="muted small">{t.searchingServers}</span>}
@@ -1103,8 +1127,8 @@ export default function App() {
               )}
               {pop === 'day' && (
                 <div className="pop day-pop" onKeyDown={(e) => { if (e.key === 'Escape') setPop(null) }}>
-                  <input type="date" value={dayPick} autoFocus onChange={(e) => setDayPick(e.target.value)} />
-                  <div className="row end">
+                  <DayPicker value={dayPick} onPick={setDayPick} />
+                  <div className="day-foot">
                     <button className="pill small ghost" onClick={() => { setScope((s) => ({ ...s, day: undefined })); setPop(null) }}>{t.fl_none}</button>
                     <button className="pill small primary" disabled={!dayPick} onClick={() => {
                       const [y, mo, d] = dayPick.split('-').map(Number)
@@ -1162,7 +1186,7 @@ export default function App() {
           {band.box && <div className="rbband" style={band.box} />}
           {list.map((r) => (
             <Row key={keyOf(r)} r={r} pic={accounts.find((a) => a.email.toLowerCase() === r.fromEmail)?.avatar || senderPic(r.fromEmail)} on={selected.includes(keyOf(r))}
-              acc={scope.accountId === 'all' && prefs.accountColours ? accountOf(r.accountId) : undefined} prefs={prefs} multi={selected.length > 1} acts={rowActs} />
+              acc={scope.accountId === 'all' && prefs.accountColours ? accountOf(r.accountId) : undefined} prefs={prefs} multi={selected.length > 1 || selMode} acts={rowActs} />
           ))}
           {!list.length && (
             <div className="list-empty">
@@ -1453,4 +1477,40 @@ function useRubberBand(selected: string[], setSelected: (s: string[]) => void) {
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
   }
   return { start, box }
+}
+
+// the day filter's own calendar (Alex, 12 Dec 2026: the browser's date box was cramped and the list showed through):
+// a month of round days, today ringed, the chosen one lit; arrows or the wheel go month to month
+function DayPicker({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const keyOfDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const start = value ? new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, 1) : new Date()
+  const [month, setMonth] = useState(new Date(start.getFullYear(), start.getMonth(), 1))
+  const [dir, setDir] = useState(0)
+  const go = (n: number) => { setDir(n); setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1)) }
+  const today = keyOfDay(new Date())
+  const first = (month.getDay() + 6) % 7 // weeks start on Monday
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+  const cells: (Date | null)[] = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))]
+  while (cells.length % 7) cells.push(null)
+  const loc = lang === 'el' ? 'el-GR' : 'en-GB'
+  const title = month.toLocaleDateString(loc, { month: 'long', year: 'numeric' })
+  const wk = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(loc, { weekday: 'narrow' }))
+  const wheel = useRef(0)
+  return (
+    <div className="dp" onWheel={(e) => { wheel.current += e.deltaY; if (Math.abs(wheel.current) > 60) { go(wheel.current > 0 ? 1 : -1); wheel.current = 0 } }}>
+      <div className="dp-head">
+        <button type="button" className="tool small" aria-label="‹" onClick={() => go(-1)}><MIcon name="prev" size={18} /></button>
+        <b className="dp-title">{title}</b>
+        <button type="button" className="tool small" aria-label="›" onClick={() => go(1)}><MIcon name="next" size={18} /></button>
+      </div>
+      <div className="dp-grid dp-wk">{wk.map((w, i) => <span key={i}>{w}</span>)}</div>
+      <div className={`dp-grid dp-days ${dir > 0 ? 'from-right' : dir < 0 ? 'from-left' : ''}`} key={month.getTime()}>
+        {cells.map((d, i) => d ? (
+          <button type="button" key={i} className={`dp-day ${keyOfDay(d) === value ? 'on' : ''} ${keyOfDay(d) === today ? 'today' : ''}`}
+            onClick={() => onPick(keyOfDay(d))} onDoubleClick={() => onPick(keyOfDay(d))}>{d.getDate()}</button>
+        ) : <span key={i} />)}
+      </div>
+    </div>
+  )
 }

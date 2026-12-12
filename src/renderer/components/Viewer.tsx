@@ -8,7 +8,7 @@ import type { Account, Address, Invite, InviteAnswer, MessageFull, MessageRow, S
 import { checkLink, isTracker, stripTracking, type LinkWarning } from '../privacy'
 import { FONTS, TEXT_SIZES, fontStack, useLens } from '../look'
 import { fullDate, lang, size, t, when, type Key } from '../i18n'
-import { Icon } from './Icon'
+import { Icon, MIcon } from './Icon'
 import { FOLD_CSS, FWD_CSS, foldForwardHeads, foldQuotes, isForward, wireFold, wireForwards } from '../quoteFold'
 import { useSenderIcons } from '../senders'
 import { useReorder } from '../reorder'
@@ -128,8 +128,8 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   const [blocked, setBlocked] = useState(false)
   const [note, setNote] = useState('')
   const senderPic = useSenderIcons(m ? [m.fromEmail] : [], prefs.senderPictures)
-  // the arrow on the head's foot (Alex, 12 Dec 2026): the head half as big again, kept for every mail; the mail itself
-  // keeps the size its sender gave it (Alex, 12 Dec: "by mistake it makes the mail big too")
+  // the arrow on the head's foot (Alex, 12 Dec 2026): the mail takes the whole width (App.tsx read-wide), kept for every mail;
+  // nothing grows: the mail keeps the size its sender gave it (Alex, 12 Dec: "by mistake it makes the mail big too")
   const [big, setBigState] = useState(() => { try { return localStorage.getItem('roarmail.bigRead') === '1' } catch { return false } })
   useEffect(() => {
     const on = (e: Event) => setBigState((e as CustomEvent<boolean>).detail)
@@ -266,17 +266,17 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
         {acc && <div className="muted small date" onClick={(e) => e.stopPropagation()}><button type="button" className="acc-dot-btn" title={acc.email} onClick={(e) => accountMenu(e)} onContextMenu={(e) => accountMenu(e)}><i className="acc-dot" style={{ background: acc.color }} /></button></div>}
         <div className="card-tools" ref={barOrder} onClick={(e) => e.stopPropagation()}>
           {/* the message's own actions sit with the head, in one capsule (Alex, 12 Dec 2026, 3 of the samples) */}
-          {onTrash && <button data-k="trash" className="tool small" title={t.trashIt} onClick={onTrash}><Icon name="trash" size={15} /></button>}
-          <button data-k="reply" className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={15} /></button>
-          <button data-k="replyAll" className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={15} /></button>
-          <button data-k="forward" className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={15} /></button>
+          {onTrash && <button data-k="trash" className="tool small" title={t.trashIt} onClick={onTrash}><MIcon name="trash" size={19} /></button>}
+          <button data-k="reply" className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><MIcon name="reply" size={19} /></button>
+          <button data-k="replyAll" className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><MIcon name="replyAll" size={19} /></button>
+          <button data-k="forward" className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><MIcon name="forward" size={19} /></button>
           {onThread && <>
             <span data-k="sep1" className="cap-sep" />
-            <button data-k="archive" className="tool small" title={`${t.archiveIt} (E)`} onClick={() => onThread('archive')}><Icon name="archive" size={15} /></button>
-            <button data-k="move" className="tool small" title={`${t.moveTo} (M)`} onClick={() => onThread('move')}><Icon name="folder" size={15} /></button>
-            <button data-k="snooze" className="tool small" title={`${t.snoozeIt} (B)`} onClick={() => onThread('snooze')}><Icon name="clock" size={15} /></button>
-            <button data-k="flag" className={`tool small ${flagged ? 'on' : ''}`} title={`${flagged ? t.unflag : t.flag} (S)`} onClick={() => onThread(flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={flagged} /></button>
-            <button data-k="unread" className="tool small" title={`${t.markUnread} (U)`} onClick={() => onThread('unseen')}><Icon name="unread" size={15} /></button>
+            <button data-k="archive" className="tool small" title={`${t.archiveIt} (E)`} onClick={() => onThread('archive')}><MIcon name="archive" size={19} /></button>
+            <button data-k="move" className="tool small" title={`${t.moveTo} (M)`} onClick={() => onThread('move')}><MIcon name="folder" size={19} /></button>
+            <button data-k="snooze" className="tool small" title={`${t.snoozeIt} (B)`} onClick={() => onThread('snooze')}><MIcon name="clock" size={19} /></button>
+            <button data-k="flag" className={`tool small ${flagged ? 'on' : ''}`} title={`${flagged ? t.unflag : t.flag} (S)`} onClick={() => onThread(flagged ? 'unflag' : 'flag')}><MIcon name="star" size={19} filled={flagged} /></button>
+            <button data-k="unread" className="tool small" title={`${t.markUnread} (U)`} onClick={() => onThread('unseen')}><MIcon name="unread" size={19} /></button>
             <span data-k="sep2" className="cap-sep" />
           </>}
           <button data-k="block" className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
@@ -286,13 +286,13 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
               window.roarmail.blockSender(m.fromEmail, !blocked, m.fromName || undefined)
                 .then(() => { if (!blocked) window.roarmail.act([m.id], 'junk').catch(() => {}) }).catch(() => {})
               setBlocked(!blocked); setNote(blocked ? '' : t.blockedNote)
-            }}><Icon name="block" size={16} /></button>
+            }}><MIcon name="block" size={19} /></button>
           {/* what the ⋯ menu held, as buttons of their own (Alex, 12 Dec 2026: "everything in this bar, no dots") */}
           <span data-k="sep3" className="cap-sep" />
-          <button data-k="print" className="tool small" title={t.mm_print} onClick={() => pick('print')}><Icon name="print" size={15} /></button>
-          <button data-k="pdf" className="tool small" title={t.mm_pdf} onClick={() => pick('pdf')}><Icon name="download" size={15} /></button>
+          <button data-k="print" className="tool small" title={t.mm_print} onClick={() => pick('print')}><MIcon name="print" size={19} /></button>
+          <button data-k="pdf" className="tool small" title={t.mm_pdf} onClick={() => pick('pdf')}><MIcon name="download" size={19} /></button>
           {/* the less used ones under ⋯ (Alex, 12 Dec 2026) */}
-          <button data-k="more" className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
+          <button data-k="more" className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><MIcon name="more" size={19} /></button>
         </div>
         </div>
         <button type="button" className="head-grow" title={big ? t.readSmaller : t.readBigger} aria-label={big ? t.readSmaller : t.readBigger}

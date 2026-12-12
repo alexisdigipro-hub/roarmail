@@ -2019,13 +2019,6 @@ html:root .read .card > .head .head-grow { position: absolute; left: 50%; bottom
 html:root .read .card > .head:hover .head-grow, html:root .read .card > .head .head-grow:hover { opacity: 1; color: var(--text); }
 html:root .read .card > .head .head-grow svg { transform: rotate(90deg); transition: transform .3s cubic-bezier(.25, 1.35, .45, 1); }
 html:root .read .card.big-read > .head .head-grow svg { transform: rotate(-90deg); }
-html:root .read > .subject + .card.big-read > .head { min-height: 66px; padding: 10px 10px 12px 14px; gap: 14px; transition: min-height .3s; }
-html:root .read > .subject + .card.big-read > .head .avatar { width: 48px; height: 48px; font-size: 16px; }
-html:root .read > .subject + .card.big-read > .head .who b { font-size: 19.5px; }
-html:root .read > .subject + .card.big-read > .head .who-line { flex-wrap: wrap; row-gap: 2px; white-space: normal; }
-html:root .read > .subject + .card.big-read > .head .who-line .head-sub { flex-basis: 100%; font-size: 15px !important; white-space: nowrap; }
-html:root .read > .subject + .card.big-read > .head .head-rt > .head-when { font-size: 15px !important; }
-/* the capsule of actions keeps its size in the big head (Alex, 12 Dec 2026: "not this to grow either") */
 
 /* a new message's window (Alex, 12 Dec 2026: "two lines, two curves at the corner"): the card stood flush with the
    window with square corners and a rim, under the Mac's own round corner. It floats now as the main window's columns,
@@ -2034,7 +2027,6 @@ html.compose-window .compose-win { padding: var(--gap, 14px); padding-top: 38px;
 html.compose-window .compose-win > .composer.windowed { border-radius: var(--R, 19px) !important; -webkit-app-region: no-drag; }
 html.compose-window .composer.windowed .composer-head { -webkit-app-region: drag; }
 [data-platform='darwin'].compose-window .composer.windowed .composer-head { padding-left: 16px; }
-html:root .read > .subject:has(+ .card.big-read) { font-size: 21px; padding-top: 14px; padding-bottom: 13px; }
 
 /* the account's colour in the list (Alex, 12 Dec 2026, B of the samples): a thin ring round the picture, a clear gap
    between, in place of the bar at the row's side; the picture a little larger and further from the name */
@@ -2042,3 +2034,57 @@ html:root .rows .msg { gap: 14px; }
 html:root .rows .msg:not(.only-name) .avatar { width: 40px; height: 40px; }
 html:root .rows .msg .pick-wrap { outline: 2px solid var(--ac, transparent); outline-offset: 2px; margin-left: 4px; }
 html:root .rows .msg .acc-bar { display: none; }
+
+/* =====================================================================
+   12 Dec 2026 (Alex), 1.0.12
+   ===================================================================== */
+/* the arrow under a mail's head: the mail takes the whole width, the folders and the list step aside; nothing grows */
+.app.read-wide > .folders, .app.read-wide > .list, .app.read-wide > .splitter { display: none !important; }
+.app.read-wide > .viewer { animation: rm-wide-in .34s var(--spring, cubic-bezier(.25, 1.35, .45, 1)) both; }
+@keyframes rm-wide-in { from { opacity: .6; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .app.read-wide > .viewer { animation: none; } }
+
+/* the capsule's buttons in Material Symbols: solid shapes, a little darker than the line icons */
+html:root .read .card > .head .card-tools .tool.small { color: color-mix(in srgb, var(--text) 78%, transparent); }
+html:root .read .card > .head .card-tools .tool.small:hover { color: var(--text); }
+html:root .read .card > .head .card-tools .tool.small.on { color: #f4b400; }
+html:root .read .card > .head .card-tools .ic.ms { width: 19px; height: 19px; }
+
+/* pop-overs and menus are solid: the list no longer shows through (the head sits over the rows, and nothing is see-through) */
+.list-head { z-index: 8; }
+:is(.pop, .suggest, .attach-menu, .hover-card) { background-color: var(--panel-3, #fff) !important; }
+html[data-mode='dark'] :is(.pop, .suggest, .attach-menu, .hover-card) { background-color: var(--panel-2, #1d2027) !important; }
+.sort-pop { min-width: 230px; padding: 6px; }
+
+/* the day filter's calendar */
+.day-pop { left: 50%; transform-origin: top center; translate: -50% 0; width: 292px; padding: 12px; gap: 10px; }
+.dp { user-select: none; }
+.dp-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.dp-title { flex: 1; text-align: center; font-size: 14.5px; font-weight: 600; text-transform: capitalize; }
+.dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dp-wk span { text-align: center; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.dp-day { all: unset; box-sizing: border-box; height: 36px; border-radius: 999px; display: grid; place-items: center; font-size: 13.5px; cursor: pointer; color: var(--text); transition: background .15s, transform .18s var(--spring, ease), box-shadow .2s; font-variant-numeric: tabular-nums; }
+.dp-day:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.dp-day:active { transform: scale(.9); }
+.dp-day.today { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent, #d40000) 70%, transparent); font-weight: 600; }
+.dp-day.on { background: var(--accent, #d40000); color: #fff; font-weight: 600; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent, #d40000) 45%, transparent); }
+.dp-days.from-right { animation: dp-in-r .26s var(--ease, ease) both; }
+.dp-days.from-left { animation: dp-in-l .26s var(--ease, ease) both; }
+@keyframes dp-in-r { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes dp-in-l { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+.day-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--edge); }
+.day-foot .pill { min-width: 84px; justify-content: center; }
+
+/* picking mails: Select All beside the lit ✓ */
+.sel-all-pill { flex: none; display: inline-flex; align-items: center; gap: 8px; animation: rm-slide-in .25s var(--spring, ease) both; }
+.sel-all-pill .sel-count { font-style: normal; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--accent, #d40000); color: #fff; font-size: 11.5px; font-weight: 700; }
+
+/* the other way to try: the subject and the head fold into one slim line, the mail starts higher */
+.app.read-fold .read > .subject { display: none; }
+.app.read-fold .read > .card.last > .head, .app.read-fold .read .card.big-read > .head { min-height: 0 !important; padding-top: 6px !important; padding-bottom: 8px !important; }
+.app.read-fold .read .card.big-read > .head .avatar { width: 28px; height: 28px; font-size: 11px; }
+/* the preview's switch */
+.try-arrow { position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; align-items: center; gap: 4px; padding: 5px 5px 5px 14px; border-radius: 999px; background: var(--panel-3, #fff); box-shadow: 0 10px 30px rgba(0, 0, 0, .18), inset 0 0 0 1px var(--edge); font: 600 12px/1 system-ui, sans-serif; color: var(--muted); }
+.try-arrow span { margin-right: 6px; }
+.try-arrow button { all: unset; cursor: pointer; padding: 8px 12px; border-radius: 999px; color: var(--text); transition: background .2s, color .2s; }
+.try-arrow button.on { background: var(--accent, #d40000); color: #fff; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent, #d40000) 40%, transparent); }
