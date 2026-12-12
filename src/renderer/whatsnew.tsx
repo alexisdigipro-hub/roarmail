@@ -14,6 +14,16 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.8',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'More room around the search card and the mail\'s head card: the same space above and at their sides, the same height, the line between their rows level.', el: 'Περισσότερος αέρας γύρω από την κάρτα της αναζήτησης και την κάρτα του mail: ίδιο κενό πάνω και στα πλάγια, ίδιο ύψος, η γραμμούλα τους στο ίδιο ύψος.' },
+        { en: 'Larger filter signs; the mails in the list and the mail you read line up with the cards over them.', el: 'Μεγαλύτερα εικονίδια φίλτρων· τα mail της λίστας και το mail που διαβάζεις στοιχίζονται με τις κάρτες από πάνω τους.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.7',
     date: '2026-12-12',
     sections: [
