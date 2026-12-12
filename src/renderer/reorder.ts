@@ -4,7 +4,14 @@
 // and the buttons tremble; drag one to its new place; Esc, a click outside or another right-click ends it.
 import { useCallback, useLayoutEffect, useRef } from 'react'
 
-const read = (key: string): string[] => { try { return JSON.parse(localStorage.getItem(`roarmail.order.${key}`) || '[]') } catch { return [] } }
+// how the bars start on a new install (Alex, 12 Dec 2026, from his own screen); each person then moves them as they like
+const START: Record<string, string[]> = {
+  mailbar: ['reply', 'replyAll', 'forward', 'sep1', 'flag', 'move', 'snooze', 'unread', 'sep2', 'print', 'pdf', 'sep3', 'archive', 'block', 'trash', 'more'],
+  filters: ['person', 'flagged', 'attachments', 'unread', 'day', 'threads', 'promos', 'sort', 'trash', 'all'],
+}
+const read = (key: string): string[] => {
+  try { const v = localStorage.getItem(`roarmail.order.${key}`); return v ? JSON.parse(v) : START[key] || [] } catch { return START[key] || [] }
+}
 const write = (key: string, v: string[]) => { try { localStorage.setItem(`roarmail.order.${key}`, JSON.stringify(v)) } catch { /* private */ } }
 
 function items(el: HTMLElement) { return Array.from(el.children).filter((c) => (c as HTMLElement).dataset.k) as HTMLElement[] }
