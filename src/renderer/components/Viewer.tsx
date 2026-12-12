@@ -312,16 +312,18 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
       ) : null} />
 
       {m.attachments.length > 0 && (
-        <div className="atts">
+        <div className="atts" style={{ ['--att-n' as any]: Math.min(4, m.attachments.length) }}>
           {m.attachments.map((a) => (
             <div className="att" key={a.id} onContextMenu={(e) => fileMenu(e, a)}>
-              <Icon name="clip" size={16} />
+              <span className="att-kind" data-k={attKind(a.filename)}>{(a.filename.split('.').pop() || '').slice(0, 4).toUpperCase() || '·'}</span>
               <button className="att-name" onClick={() => window.roarmail.openAttachment(a.id).catch((e) => window.dispatchEvent(new CustomEvent('roarmail-toast', { detail: clean(e) })))} title={window.roarmail.platform === 'darwin' ? t.preview : t.open}>{a.filename}</button>
-              <span className="muted small">{size(a.size)}</span>
+              <span className="att-size muted small">{size(a.size)}</span>
+              <span className="att-acts">
               <button className="tool small" title={t.mm_more} onClick={(e) => fileMenu(e, a)}><Icon name="more" size={16} /></button>
               <button className="tool small" title={t.save} onClick={() => window.roarmail.saveAttachment(a.id).then((p) => {
                 if (p && prefs.downloadsFolder) window.dispatchEvent(new CustomEvent('roarmail-toast', { detail: `${t.savedTo} ${p.split(/[\\/]/).slice(-2, -1)[0] || ''}` }))
               }).catch((e) => window.dispatchEvent(new CustomEvent('roarmail-toast', { detail: clean(e) })))}><Icon name="download" size={16} /></button>
+              </span>
             </div>
           ))}
         </div>
@@ -607,4 +609,17 @@ export function tint(s: string) {
   let h = 0
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360
   return `hsl(${h} 45% 38%)`
+}
+
+// the kind of an attachment, for the colour of its little tile
+function attKind(name: string): string {
+  const x = (name.split('.').pop() || '').toLowerCase()
+  if (/^(png|jpe?g|gif|webp|heic|heif|tiff?|bmp|svg|avif)$/.test(x)) return 'img'
+  if (/^(mp4|mov|m4v|avi|mkv|webm)$/.test(x)) return 'vid'
+  if (/^(mp3|wav|aiff?|m4a|flac|ogg)$/.test(x)) return 'aud'
+  if (x === 'pdf') return 'pdf'
+  if (/^(zip|rar|7z|gz|tar)$/.test(x)) return 'zip'
+  if (/^(xlsx?|csv|numbers)$/.test(x)) return 'xls'
+  if (/^(docx?|pages|rtf|txt|odt)$/.test(x)) return 'doc'
+  return 'file'
 }
