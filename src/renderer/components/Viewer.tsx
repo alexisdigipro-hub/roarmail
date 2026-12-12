@@ -172,12 +172,11 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   const moreMenu = async (e: ReactMouseEvent) => {
     e.preventDefault(); e.stopPropagation()
     const id = await window.roarmail.popMenu([
-      // print and the two ways to save in one place (Alex, 3 Nov 2026: tidier menus)
-      { label: t.mm_keep, icon: 'print', sub: [{ id: 'print', label: t.mm_print, icon: 'print' }, { id: 'pdf', label: t.mm_pdf, icon: 'download' }, { id: 'eml', label: t.mm_eml, icon: 'download' }] },
+      { id: 'card', label: `${t.ct_card} · ${m.fromName || m.fromEmail}`, icon: 'person' },
+      { id: 'all', label: t.ct_allMail, icon: 'target' },
+      { id: 'rule', label: t.ru_fromSender, icon: 'funnel' },
       null,
-      { label: `${t.mn_sender} · ${m.fromName || m.fromEmail}`, icon: 'person', sub: [
-        { id: 'card', label: t.ct_card, icon: 'person' }, { id: 'all', label: t.ct_allMail, icon: 'target' }, { id: 'rule', label: t.ru_fromSender, icon: 'funnel' },
-      ] },
+      { id: 'eml', label: t.mm_eml, icon: 'download' },
     ])
     if (id === 'reply' || id === 'replyAll' || id === 'forward') onCompose(id, m)
     else if (id === 'card') onContact?.(m.fromEmail)
@@ -263,7 +262,6 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
             <button className="tool small" title={`${t.snoozeIt} (B)`} onClick={() => onThread('snooze')}><Icon name="clock" size={15} /></button>
             <button className={`tool small ${flagged ? 'on' : ''}`} title={`${flagged ? t.unflag : t.flag} (S)`} onClick={() => onThread(flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={flagged} /></button>
             <button className="tool small" title={`${t.markUnread} (U)`} onClick={() => onThread('unseen')}><Icon name="unread" size={15} /></button>
-            {onShare && <button className="tool small roar" title={t.rm_share} onClick={() => onShare(m)}><Icon name="roar" size={15} /></button>}
             <span className="cap-sep" />
           </>}
           <button className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
@@ -278,11 +276,8 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
           <span className="cap-sep" />
           <button className="tool small" title={t.mm_print} onClick={() => pick('print')}><Icon name="print" size={15} /></button>
           <button className="tool small" title={t.mm_pdf} onClick={() => pick('pdf')}><Icon name="download" size={15} /></button>
-          <button className="tool small" title={t.mm_eml} onClick={() => pick('eml')}><Icon name="paper" size={15} /></button>
-          <span className="cap-sep" />
-          <button className="tool small" title={`${t.ct_card} · ${m.fromName || m.fromEmail}`} onClick={() => onContact?.(m.fromEmail)}><Icon name="person" size={15} /></button>
-          <button className="tool small" title={t.ct_allMail} onClick={() => onAllMail?.(m.fromEmail)}><Icon name="target" size={15} /></button>
-          <button className="tool small" title={t.ru_fromSender} onClick={() => pick('rule')}><Icon name="funnel" size={15} /></button>
+          {/* the less used ones under ⋯ (Alex, 12 Dec 2026) */}
+          <button className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
         </div>
         </div>
       </header>
