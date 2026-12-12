@@ -1970,3 +1970,23 @@ html:root .read > .subject + .card > .head .card-tools .tool.small { width: 27px
 html:root .list-head.two-rows { margin-top: 8px !important; }
 html:root .viewer > .toolbar.view-drag { height: 8px; }
 html:root .read > .subject, html:root .read > .subject + .card > .head { margin-left: calc(9px - var(--read-pad, 29px)); margin-right: calc(9px - var(--read-pad, 29px)); }
+
+/* room to breathe (Alex, 12 Dec 2026): both head cards 18 px from their panel's top and sides, 88 px tall (two rows
+   of 41 px under 3 px), the filter signs a little larger and closer; the mail under the head on the same 18 px sides */
+html:root .list-head.two-rows { margin: 17px 17px 10px !important; padding: 3px 4px !important; }
+html:root .list-head.two-rows .search-row { height: 41px; }
+html:root .list-head.two-rows .filters { height: 41px; }
+html:root .list-head.two-rows .pill-group.filter-lens,
+html:root .list-head.two-rows .pill-group.filter-lens:is(:hover, :focus-within) { justify-content: center !important; gap: 8px !important; height: 41px; }
+html:root .list-head.two-rows .filter-lens .tool.small { width: 32px; height: 32px; }
+html:root .list-head.two-rows .filter-lens .tool.small svg { width: 17px; height: 17px; }
+html:root .viewer > .toolbar.view-drag { height: 17px; }
+html:root .read > .subject, html:root .read > .subject + .card > .head { margin-left: 0; margin-right: 0; }
+html:root .read > .subject, html:root .read > .card, html:root .read > .folded { margin-left: calc(18px - var(--read-pad, 29px)) !important; margin-right: calc(18px - var(--read-pad, 29px)) !important; }
+html:root .read > .subject { height: 44px; }
+html:root .read > .subject + .card > .head { min-height: 44px; padding: 6px 6px 6px 10px; gap: 10px; margin-bottom: 18px; }
+html:root .read > .subject + .card > .head .avatar { width: 32px; height: 32px; }
+html:root .read > .subject + .card > .head .card-tools { padding: 2px 4px; }
+html:root .list-head.two-rows .pill-group.filter-lens,
+html:root .list-head.two-rows .pill-group.filter-lens:is(:hover, :focus-within) { justify-content: space-evenly !important; gap: 0 !important; padding: 0 4px !important; }
+html:root .list-head.two-rows .filter-lens .tool.small { width: 30px; height: 30px; flex: 0 1 30px; }
