@@ -128,7 +128,8 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   const [blocked, setBlocked] = useState(false)
   const [note, setNote] = useState('')
   const senderPic = useSenderIcons(m ? [m.fromEmail] : [], prefs.senderPictures)
-  // the arrow on the head's foot (Alex, 12 Dec 2026): the head and the mail half as big again, kept for every mail
+  // the arrow on the head's foot (Alex, 12 Dec 2026): the head half as big again, kept for every mail; the mail itself
+  // keeps the size its sender gave it (Alex, 12 Dec: "by mistake it makes the mail big too")
   const [big, setBigState] = useState(() => { try { return localStorage.getItem('roarmail.bigRead') === '1' } catch { return false } })
   useEffect(() => {
     const on = (e: Event) => setBigState((e as CustomEvent<boolean>).detail)
@@ -311,7 +312,7 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
         </div>
       )}
 
-      <Body m={m} big={big} images={images && !prefs.privacyMode} prefs={prefs} shown={shown} renderBanner={(blocked) => blocked && prefs.privacyMode ? (
+      <Body m={m} images={images && !prefs.privacyMode} prefs={prefs} shown={shown} renderBanner={(blocked) => blocked && prefs.privacyMode ? (
         <div className="banner"><Icon name="shield" size={16} /> <span>{t.privacyModeOn}</span></div>
       ) : blocked && !images ? (
         <div className="banner"><Icon name="image" size={16} /> <span>{t.images}</span>
@@ -379,17 +380,9 @@ function SecurityBanner({ m }: { m: MessageFull }) {
 }
 
 // the message body in a sandboxed frame: no scripts, links open in the browser, remote images on request
-export function Body({ m, big, images, prefs, renderBanner, shown }: { m: MessageFull; big?: boolean; images: boolean; prefs: Settings; renderBanner: (blocked: boolean) => ReactNode; shown?: { current: string } }) {
+export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull; images: boolean; prefs: Settings; renderBanner: (blocked: boolean) => ReactNode; shown?: { current: string } }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(120)
-  // the mail's letters half as big again while the head is open big (Alex, 12 Dec 2026)
-  const zoomFrame = () => {
-    const doc = frame.current?.contentDocument
-    if (!doc?.documentElement) return
-    doc.documentElement.style.zoom = big ? '1.5' : ''
-    setHeight(Math.max(60, doc.documentElement.scrollHeight))
-  }
-  useEffect(() => { zoomFrame() }, [big])
   const [hover, setHover] = useState('')
   const [sheet, setSheet] = useState<{ url: string; host: string; warnings: LinkWarning[] } | null>(null)
   useEscape(() => setSheet(null), !!sheet)
@@ -473,7 +466,6 @@ export function Body({ m, big, images, prefs, renderBanner, shown }: { m: Messag
       doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', fit))
       wireFold(doc, fit)
       wireForwards(doc, fit)
-      zoomFrame()
       // hovering a link shows where it really goes; a link that looks wrong asks first
       doc.addEventListener('mouseover', (e) => {
         const a = (e.target as Element).closest?.('a,area')
