@@ -14,6 +14,20 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.6',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'Dragging the line between mails is smooth: the list follows your hand and settles gently.', el: 'Το σύρσιμο ανάμεσα στα mail είναι ομαλό: η λίστα ακολουθεί το χέρι σου και κάθεται απαλά.' },
+        { en: 'The search card comes alive: a soft glow while you search, filters that lift and pop. No words inside the search.', el: 'Η κάρτα της αναζήτησης ζωντανεύει: απαλό φως όσο ψάχνεις, φίλτρα που ανασηκώνονται. Χωρίς γράμματα μέσα στο search.' },
+        { en: 'A mail opens with its subject centred over one card: the sender, the time and every action in one capsule.', el: 'Το mail ανοίγει με το θέμα στο κέντρο και από κάτω μία κάρτα: αποστολέας, ώρα και όλα τα κουμπιά σε μία κάψουλα.' },
+        { en: 'A forward\'s head is one quiet line, "Forwarded from … · date", that opens when you tap it.', el: 'Η κεφαλίδα ενός προωθημένου είναι μία ήσυχη γραμμή, «Προωθημένο από … · ημερομηνία», που ανοίγει με ένα πάτημα.' },
+        { en: 'Attachments stand in one row of small glass tiles, coloured by kind.', el: 'Τα συνημμένα στέκονται σε μία γραμμή από μικρά γυάλινα κουτάκια, με χρώμα ανά είδος.' },
+        { en: 'No hints pop up over the handles you drag.', el: 'Δεν βγαίνουν πια γραμματάκια πάνω από τις λαβές που σέρνεις.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.5',
     date: '2026-12-12',
     sections: [
