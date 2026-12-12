@@ -108,3 +108,119 @@ export function wireFold(doc: Document, onChange?: () => void) {
     onChange?.()
   }, true)
 }
+
+// A forward's head ("---------- Forwarded message ----------", From, Date, Subject, To) shrinks to one quiet line,
+// "Forwarded from Nik Nik · 5 Dec", which opens the lines under it (Alex, 12 Dec 2026, A of the samples).
+const FWD_MARK = /^\s*(-{2,}\s*(forwarded message|original message|προωθημένο μήνυμα|αρχικό μήνυμα|message transféré|weitergeleitete nachricht)\s*-{2,}|(begin forwarded message|έναρξη προωθημένου μηνύματος)\s*:)/i
+const FWD_FIELD = /^\s*(from|από|de|von|date|sent|ημερομηνία|στάλθηκε|subject|θέμα|objet|betreff|to|προς|à|an|cc|κοιν\.?)\s*:/i
+const FWD_FROM = /^\s*(from|από|de|von)\s*:\s*(.+)$/im
+const FWD_DATE = /^\s*(date|sent|ημερομηνία|στάλθηκε)\s*:\s*(.+)$/im
+
+// the text of a block with its lines (a parsed document is not laid out, so innerText has no line breaks)
+function linesOf(el: Node): string {
+  let out = ''
+  const walk = (n: Node) => {
+    if (n.nodeType === 3) { out += (n.textContent || '').replace(/\s+/g, ' '); return }
+    if (n.nodeType !== 1) return
+    const tag = (n as Element).tagName
+    if (tag === 'BR') { out += '\n'; return }
+    const block = /^(P|DIV|BLOCKQUOTE|TR|LI|H[1-6]|TABLE|PRE)$/.test(tag)
+    if (block) out += '\n'
+    n.childNodes.forEach(walk)
+    if (block) out += '\n'
+  }
+  walk(el)
+  return out.split('\n').map((l) => l.trim()).filter(Boolean).join('\n')
+}
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+function fwdSummary(text: string, el: boolean, label: string) {
+  const from = (FWD_FROM.exec(text)?.[2] || '').trim()
+  const name = (from.replace(/<[^>]*>|&lt;.*?&gt;/g, '').replace(/["']/g, '').trim() || from.replace(/[<>]/g, '')).slice(0, 80)
+  // the date as written, without its time; RoarMail's own head has the date on a line of its own
+  let date = (FWD_DATE.exec(text)?.[2] || text.split('\n').map((l) => l.trim()).find((l) => /\b(19|20)\d\d\b/.test(l) && !FWD_FIELD.test(l) && !FWD_MARK.test(l)) || '').trim()
+  date = date.split(/\s+(στις|at|um|à)\s+|,\s*\d{1,2}:\d\d/)[0].replace(/,\s*$/, '').slice(0, 40)
+  const icon = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17l5-5-5-5"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>'
+  const chev = '<svg class="rm-fchev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
+  const inner = `${icon}<span>${label}${name ? ` <b>${esc(name)}</b>` : ''}${date ? ` · ${esc(date)}` : ''}</span>${chev}`
+  return el ? `<button type="button" class="rm-fbtn">${inner}</button>` : inner
+}
+
+export const FWD_CSS = `.rm-fh{margin:10px 0 8px}.rm-fbtn{all:unset;cursor:pointer;display:flex;align-items:center;gap:7px;width:100%;box-sizing:border-box;padding:7px 2px;border-top:1px solid #e6e7ea;border-bottom:1px solid #e6e7ea;color:#6b6e76;font:13px/1.3 system-ui,-apple-system,sans-serif}
+.rm-fbtn b{color:#1a1a1a;font-weight:600}.rm-fbtn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rm-fbtn:hover{color:#1a1a1a}
+.rm-fchev{flex:none;transition:transform .3s cubic-bezier(.22,1,.36,1)}.rm-fh.open .rm-fchev{transform:rotate(180deg)}
+.rm-fhd:not(.rm-fshow){display:none!important}.rm-fhd.rm-fshow{color:#6b6e76;font-size:.9em}
+@media print{.rm-fhd{display:revert!important}.rm-fh{display:none}}`
+
+/** shrink every forward head in the document to its one line; returns true when one was found */
+export function foldForwardHeads(doc: Document, label = 'Forwarded from'): boolean {
+  const body = doc.body
+  if (!body) return false
+  let n = 0
+  const pre = body.querySelector('pre.plain')
+  if (pre) {
+    const lines = pre.innerHTML.split('\n')
+    const txt = (l: string) => l.replace(/<[^>]+>/g, '').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').trim()
+    for (let i = 0; i < lines.length; i++) {
+      if (!FWD_MARK.test(txt(lines[i]))) continue
+      let j = i + 1
+      while (j < lines.length && (FWD_FIELD.test(txt(lines[j])) || (j - i <= 2 && /\b(19|20)\d\d\b/.test(txt(lines[j]))))) j++
+      if (j === i + 1) continue
+      const text = lines.slice(i, j).map(txt).join('\n')
+      const id = String(n++)
+      const head = `<span class="rm-fh" data-fh="${id}">${fwdSummary(text, true, label)}</span><span class="rm-fhd" data-fhd="${id}">${lines.slice(i, j).join('\n')}</span>`
+      lines.splice(i, j - i, head)
+    }
+    if (n) pre.innerHTML = lines.join('\n')
+    return n > 0
+  }
+  const blocks = Array.from(body.querySelectorAll('p,div,td,span,font,blockquote,pre'))
+  for (const el of blocks) {
+    if (!el.isConnected || el.closest('.rm-fhd,.rm-fh')) continue
+    const text = linesOf(el)
+    if (!FWD_MARK.test(text)) continue
+    // the deepest block that starts with the mark
+    if (Array.from(el.children).some((c) => /^(P|DIV|TD|SPAN|FONT|BLOCKQUOTE)$/.test(c.tagName) && FWD_MARK.test(linesOf(c)))) continue
+    const hide: Element[] = []
+    let headText = text
+    const lines = text.split('\n').filter((l) => l.trim())
+    if (lines.slice(1).some((l) => FWD_FIELD.test(l))) {
+      // the mark and its fields in one block (Gmail, RoarMail): unless the forwarded words follow in it too
+      const after = lines.slice(1).findIndex((l) => !FWD_FIELD.test(l) && !/\b(19|20)\d\d\b/.test(l))
+      if (after !== -1 && after < lines.length - 2) continue
+      hide.push(el)
+    } else {
+      // the mark alone; its fields follow as blocks (Outlook, Apple's blockquote)
+      hide.push(el)
+      let sib = el.nextElementSibling
+      if (sib && sib.tagName === 'BLOCKQUOTE') sib = sib.firstElementChild
+      let k = 0
+      while (sib && k < 8) {
+        const s = linesOf(sib).trim()
+        if (s && !FWD_FIELD.test(s)) break
+        hide.push(sib); headText += '\n' + s
+        sib = sib.nextElementSibling; k++
+      }
+      if (hide.length < 2) continue
+    }
+    const id = String(n++)
+    const line = doc.createElement('div')
+    line.className = 'rm-fh'; line.setAttribute('data-fh', id)
+    line.innerHTML = fwdSummary(headText, true, label)
+    hide[0].parentNode!.insertBefore(line, hide[0])
+    hide.forEach((h) => { h.classList.add('rm-fhd'); h.setAttribute('data-fhd', id) })
+  }
+  return n > 0
+}
+
+/** the forward line opens and closes its head */
+export function wireForwards(doc: Document, onChange?: () => void) {
+  doc.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest?.('.rm-fbtn')
+    if (!b) return
+    e.preventDefault(); e.stopPropagation()
+    const h = b.closest('.rm-fh')!
+    const open = h.classList.toggle('open')
+    doc.querySelectorAll(`[data-fhd="${h.getAttribute('data-fh')}"]`).forEach((x) => x.classList.toggle('rm-fshow', open))
+    onChange?.()
+  }, true)
+}
