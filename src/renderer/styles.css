@@ -495,8 +495,9 @@ html.resizing iframe { pointer-events: none; }
 
 /* the accounts rail in three sizes (Alex, 11 Dec 2026): small, normal, wide; the right edge drags between them */
 .rail { transition: width .28s var(--ease, ease); }
-.rail-grip { -webkit-app-region: no-drag; position: absolute; top: 40px; bottom: 0; right: 0; width: 7px; cursor: ew-resize; z-index: 3; }
-.rail-grip::after { content: ''; position: absolute; top: 50%; right: 2px; width: 3px; height: 36px; margin-top: -18px; border-radius: 3px; background: var(--muted); opacity: 0; transition: opacity .2s; }
+.rail-gap { flex: none; width: 0; position: relative; margin-left: calc(-1 * var(--gap, 0px)); }
+.rail-grip { -webkit-app-region: no-drag; position: absolute; top: 40px; bottom: 0; left: 0; width: var(--gap, 10px); cursor: ew-resize; z-index: 3; }
+.rail-grip::after { content: ''; position: absolute; top: 50%; left: 50%; margin-left: -1.5px; width: 3px; height: 36px; margin-top: -18px; border-radius: 3px; background: var(--muted); opacity: 0; transition: opacity .2s; }
 .rail-grip:hover::after, .rail-grip:active::after { opacity: .45; }
 .rail.small { width: 54px; gap: 8px; }
 .rail.small .acc-line { width: 32px; }
