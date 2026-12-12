@@ -2036,3 +2036,10 @@ html.compose-window .compose-win > .composer.windowed { border-radius: var(--R, 
 html.compose-window .composer.windowed .composer-head { -webkit-app-region: drag; }
 [data-platform='darwin'].compose-window .composer.windowed .composer-head { padding-left: 16px; }
 html:root .read > .subject:has(+ .card.big-read) { font-size: 21px; padding-top: 14px; padding-bottom: 13px; }
+
+/* the account's colour in the list (Alex, 12 Dec 2026, B of the samples): a thin ring round the picture, a clear gap
+   between, in place of the bar at the row's side; the picture a little larger and further from the name */
+html:root .rows .msg { gap: 14px; }
+html:root .rows .msg:not(.only-name) .avatar { width: 40px; height: 40px; }
+html:root .rows .msg .pick-wrap { outline: 2px solid var(--ac, transparent); outline-offset: 2px; margin-left: 4px; }
+html:root .rows .msg .acc-bar { display: none; }

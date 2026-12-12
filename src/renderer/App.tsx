@@ -1324,7 +1324,7 @@ function RowView({ r, pic, on, multi, acc, prefs, acts }: { r: MessageRow; pic: 
           <Icon name={side === 'archive' ? 'archive' : side === 'trash' ? 'trash' : side === 'flag' ? 'star' : 'dot'} size={18} />
         </div>
       )}
-      <div className={`msg ${on ? 'on' : ''} ${r.seen ? '' : 'unread'} ${prefs.listSubject === false ? 'only-name' : ''}`} style={dx ? { transform: `translateX(${dx}px)` } : undefined} onClick={onClick} onContextMenu={onMenu}>
+      <div className={`msg ${on ? 'on' : ''} ${r.seen ? '' : 'unread'} ${prefs.listSubject === false ? 'only-name' : ''}`} style={{ ...(dx ? { transform: `translateX(${dx}px)` } : {}), ...(acc ? { ['--ac' as any]: acc.color } : {}) }} onClick={onClick} onContextMenu={onMenu}>
         {/* the picture is also the row's checkbox: a click there adds it to the selection (or takes it out) */}
         <div className={`pick-wrap ${on && multi ? 'picked' : ''} ${prefs.listAvatars ? '' : 'bare'}`} title={t.pickRow}
           onClick={(e) => { e.stopPropagation(); onPick() }}>
@@ -1345,7 +1345,7 @@ function RowView({ r, pic, on, multi, acc, prefs, acts }: { r: MessageRow; pic: 
           {prefs.listSubject !== false && <div className="ellipsis subj">{r.subject || t.noSubject}</div>}
           {prefs.listSubject !== false && prefs.previewLines > 0 && <div className="snip muted" style={{ WebkitLineClamp: prefs.previewLines }}>{r.snippet}</div>}
         </div>
-        {acc && <i className="acc-bar" style={{ background: acc.color }} />}
+        {/* the account's colour is a thin ring round the picture (Alex, 12 Dec 2026, B), not a bar at the side */}
         <div className="quick" onClick={(e) => e.stopPropagation()}>
           <button title={r.seen ? t.markUnread : t.markRead} onClick={() => onAct(r.seen ? 'unseen' : 'seen')}><Icon name="dot" size={15} filled={!r.seen} /></button>
           <button title={r.flagged ? t.unflag : t.flag} onClick={() => onAct(r.flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={r.flagged} /></button>
