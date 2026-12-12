@@ -172,8 +172,6 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   const moreMenu = async (e: ReactMouseEvent) => {
     e.preventDefault(); e.stopPropagation()
     const id = await window.roarmail.popMenu([
-      { id: 'reply', label: t.reply, icon: 'reply' }, { id: 'replyAll', label: t.replyAll, icon: 'reply' }, { id: 'forward', label: t.forward, icon: 'forward' },
-      null,
       // print and the two ways to save in one place (Alex, 3 Nov 2026: tidier menus)
       { label: t.mm_keep, icon: 'print', sub: [{ id: 'print', label: t.mm_print, icon: 'print' }, { id: 'pdf', label: t.mm_pdf, icon: 'download' }, { id: 'eml', label: t.mm_eml, icon: 'download' }] },
       null,
@@ -276,7 +274,15 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
                 .then(() => { if (!blocked) window.roarmail.act([m.id], 'junk').catch(() => {}) }).catch(() => {})
               setBlocked(!blocked); setNote(blocked ? '' : t.blockedNote)
             }}><Icon name="block" size={16} /></button>
-          <button className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
+          {/* what the ⋯ menu held, as buttons of their own (Alex, 12 Dec 2026: "everything in this bar, no dots") */}
+          <span className="cap-sep" />
+          <button className="tool small" title={t.mm_print} onClick={() => pick('print')}><Icon name="print" size={15} /></button>
+          <button className="tool small" title={t.mm_pdf} onClick={() => pick('pdf')}><Icon name="download" size={15} /></button>
+          <button className="tool small" title={t.mm_eml} onClick={() => pick('eml')}><Icon name="paper" size={15} /></button>
+          <span className="cap-sep" />
+          <button className="tool small" title={`${t.ct_card} · ${m.fromName || m.fromEmail}`} onClick={() => onContact?.(m.fromEmail)}><Icon name="person" size={15} /></button>
+          <button className="tool small" title={t.ct_allMail} onClick={() => onAllMail?.(m.fromEmail)}><Icon name="target" size={15} /></button>
+          <button className="tool small" title={t.ru_fromSender} onClick={() => pick('rule')}><Icon name="funnel" size={15} /></button>
         </div>
         </div>
       </header>
