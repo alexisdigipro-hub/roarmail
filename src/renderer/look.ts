@@ -121,10 +121,13 @@ export function applyLook(s: Settings) {
   if (f && s.font !== 'system') { r.style.setProperty('--font', f[2]); r.dataset.font = s.font } else { r.style.removeProperty('--font'); delete r.dataset.font }
   // the list's rows: the slider sets the room above and under each mail and the gap between them; its ends also take
   // Tight's and Relaxed's smaller / larger pictures and folders
-  const rs = Math.max(0, Math.min(10, Number(s.rowSpace ?? 5)))
+  // under 0 the rows close in further: -1 drops the preview, -2 the subject too (only the sender stays)
+  const raw = Math.max(-2, Math.min(10, Number(s.rowSpace ?? 5)))
+  const rs = Math.max(0, raw)
   r.style.setProperty('--row-py', `${(3 + rs * 1.6).toFixed(1)}px`)
   r.style.setProperty('--row-gap', `${Math.round(rs * 0.5)}px`)
   r.dataset.density = rs <= 2 ? 'tight' : rs >= 8 ? 'relaxed' : 'standard'
+  if (raw < 0) r.dataset.rowsShow = raw <= -2 ? 'name' : 'subject'; else delete r.dataset.rowsShow
   const rad = Number(s.radius) || 12
   r.style.setProperty('--r', `${rad}px`)
   r.style.setProperty('--R', `${Math.round(rad * 1.6)}px`)

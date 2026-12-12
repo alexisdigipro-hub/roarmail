@@ -3285,7 +3285,7 @@ export class MailService {
     s.radius = Math.max(4, Math.min(16, s.radius))
     // the slider took Spacing's place: an old Relaxed / Tight becomes its spot on the slider
     if (m.get('rowSpace') == null) s.rowSpace = s.density === 'relaxed' ? 8 : s.density === 'tight' ? 2 : 5
-    s.rowSpace = Math.max(0, Math.min(10, Math.round(s.rowSpace)))
+    s.rowSpace = Math.max(-2, Math.min(10, Math.round(s.rowSpace)))
     s.textSize = Math.max(0, Math.min(4, s.textSize))
     s.checkEvery = [0, 1, 5, 15, 30, 60].includes(s.checkEvery) ? s.checkEvery : 5
     s.listSize = Math.max(11, Math.min(20, s.listSize))
