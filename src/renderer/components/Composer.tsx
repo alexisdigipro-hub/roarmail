@@ -843,7 +843,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
             </div>
           </div>
         )}
-        {!windowed && !pane && <div className="composer-resize" title={t.resizeWin} onPointerDown={resize} onDoubleClick={toggleBig} />}
+        {!windowed && !pane && <div className="composer-resize" onPointerDown={resize} onDoubleClick={toggleBig} />}
       </div>
     </div>
   )

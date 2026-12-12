@@ -112,6 +112,21 @@ function wearAccent() {
 }
 let followSystem: (() => void) | null = null
 
+// The list's rows from Space between mails (-2..10, any fraction while the seam is dragged): the room above and under
+// each mail, the gap between them, and under 0 the preview (-1) then the subject (-2) folding away smoothly.
+// `density` also sets Tight / Relaxed (pictures, folders), which only changes once the drag is let go.
+export function rowVars(v: number, density = false) {
+  const r = document.documentElement
+  const raw = Math.max(-2, Math.min(10, Number.isFinite(v) ? v : 5))
+  const rs = Math.max(0, raw)
+  r.style.setProperty('--row-py', `${(3 + rs * 1.6).toFixed(2)}px`)
+  r.style.setProperty('--row-gap', `${(rs * 0.5).toFixed(2)}px`)
+  r.style.setProperty('--snip-k', `${Math.max(0, Math.min(1, raw + 1)).toFixed(3)}`)
+  r.style.setProperty('--subj-k', `${Math.max(0, Math.min(1, raw + 2)).toFixed(3)}`)
+  if (density) r.dataset.density = rs <= 2 ? 'tight' : rs >= 8 ? 'relaxed' : 'standard'
+  delete r.dataset.rowsShow
+}
+
 export function applyLook(s: Settings) {
   const r = document.documentElement
   r.dataset.theme = s.theme || 'simba'
@@ -121,13 +136,8 @@ export function applyLook(s: Settings) {
   if (f && s.font !== 'system') { r.style.setProperty('--font', f[2]); r.dataset.font = s.font } else { r.style.removeProperty('--font'); delete r.dataset.font }
   // the list's rows: the slider sets the room above and under each mail and the gap between them; its ends also take
   // Tight's and Relaxed's smaller / larger pictures and folders
-  // under 0 the rows close in further: -1 drops the preview, -2 the subject too (only the sender stays)
-  const raw = Math.max(-2, Math.min(10, Number(s.rowSpace ?? 5)))
-  const rs = Math.max(0, raw)
-  r.style.setProperty('--row-py', `${(3 + rs * 1.6).toFixed(1)}px`)
-  r.style.setProperty('--row-gap', `${Math.round(rs * 0.5)}px`)
-  r.dataset.density = rs <= 2 ? 'tight' : rs >= 8 ? 'relaxed' : 'standard'
-  if (raw < 0) r.dataset.rowsShow = raw <= -2 ? 'name' : 'subject'; else delete r.dataset.rowsShow
+  r.style.setProperty('--snip-lines', String(Math.max(1, Math.min(3, Number(s.previewLines) || 2))))
+  rowVars(Number(s.rowSpace ?? 5), true)
   const rad = Number(s.radius) || 12
   r.style.setProperty('--r', `${rad}px`)
   r.style.setProperty('--R', `${Math.round(rad * 1.6)}px`)
