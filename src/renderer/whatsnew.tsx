@@ -14,6 +14,17 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.7',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'A mail opens with one card on top: the subject in the middle, a fine line, then the sender and one bar with every action. It lines up with the search card beside it.', el: 'Το mail ανοίγει με μία κάρτα πάνω: το θέμα στο κέντρο, μια λεπτή γραμμή, και από κάτω ο αποστολέας με μία μπάρα για όλα τα κουμπιά. Ευθυγραμμίζεται με την κάρτα της αναζήτησης δίπλα.' },
+        { en: 'The bar over a mail is gone; print and PDF are buttons, the sender\'s card, all their mail, a rule and .eml are under ⋯.', el: 'Η μπάρα πάνω από το mail έφυγε· εκτύπωση και PDF είναι κουμπιά, η κάρτα του αποστολέα, όλα του τα mail, ο κανόνας και το .eml είναι στις ⋯.' },
+        { en: 'The window fades in as it comes back from the Dock, and away as it goes.', el: 'Το παράθυρο εμφανίζεται απαλά όταν γυρίζει από το Dock, και σβήνει όταν φεύγει.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.6',
     date: '2026-12-12',
     sections: [
