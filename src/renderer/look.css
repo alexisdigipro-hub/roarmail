@@ -1937,3 +1937,15 @@ html:root .read .card > .head .who { flex: 1 1 160px; }
 html:root .read .card > .head .head-rt { margin-left: auto; max-width: 100%; }
 html:root .read .card > .head .card-tools { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 html:root .read .card > .head .card-tools::-webkit-scrollbar { display: none; }
+
+/* the subject and the first card's head are one card, as the list's search card (Alex, 12 Dec 2026): the subject
+   centred on top, a hairline, then the sender and the capsule; its top lines up with the list's card */
+html:root .read > .subject { text-align: center; padding: 11px 16px 10px; margin: 6px 0 0; font-size: 17px; line-height: 1.3;
+  background: var(--glass); box-shadow: inset 1px 0 0 var(--edge), inset -1px 0 0 var(--edge), inset 0 1px 0 var(--edge); border-radius: 20px 20px 0 0; }
+html:root[data-mode='light'] .read > .subject { background: rgba(0, 0, 0, .025); box-shadow: inset 1px 0 0 rgba(0, 0, 0, .08), inset -1px 0 0 rgba(0, 0, 0, .08), inset 0 1px 0 rgba(0, 0, 0, .08); }
+html:root .read > .subject + .card > .head { border-radius: 0 0 20px 20px; margin-top: 0; position: relative; }
+html:root .read > .subject + .card > .head::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--edge); }
+html:root[data-mode='light'] .read > .subject + .card > .head::before { background: rgba(0, 0, 0, .09); }
+html:root .viewer > .toolbar.view-drag { height: 6px; }
+html:root .viewer > .read { padding-top: 0; }
+html:root .read > .subject { margin-top: 0; }
