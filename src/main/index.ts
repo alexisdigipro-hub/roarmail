@@ -183,8 +183,12 @@ function show() {
   // ready", 0.19.5): then the window that whenReady opens is the answer
   if (!app.isReady()) return
   if (!win) return createWindow()
+  // coming back from the Dock or the menu bar it fades in and its inside settles (Alex, 12 Dec 2026: "an effect as it comes up")
+  const hidden = !win.isVisible() || win.isMinimized()
   if (win.isMinimized()) win.restore()
-  win.show(); win.focus()
+  if (hidden && !win.isVisible()) { win.setOpacity(0); win.show(); fadeWin(win, 1, 260) } else win.show()
+  win.focus()
+  if (hidden) win.webContents.send('mail:event', { type: 'appear' })
 }
 
 // the window opens where and as big as it was left (Alex, 29 Oct: "keep the size I made it, every time"), kept in
@@ -344,7 +348,14 @@ function createWindow() {
   win.webContents.session.setPermissionRequestHandler((_w, p, cb) => cb(allowed.has(p)))
   win.webContents.session.setPermissionCheckHandler((_w, p) => allowed.has(p))
   editMenu(win)
-  win.on('close', (e) => { if ((process.platform === 'darwin' || background) && !quitting) { e.preventDefault(); win?.hide() } })
+  win.on('close', (e) => {
+    if ((process.platform === 'darwin' || background) && !quitting) {
+      e.preventDefault()
+      // it fades away as it goes to the Dock
+      const w = win
+      if (w && w.isVisible()) fadeWin(w, 0, 160, () => { if (!w.isDestroyed()) { w.hide(); w.setOpacity(1) } }); else w?.hide()
+    }
+  })
   win.on('closed', () => { win = null })
   // full screen hides the Mac buttons, so the page drops the strip they sit in
   const fullscreen = (on: boolean) => win?.webContents.executeJavaScript(`document.documentElement.classList.toggle('fullscreen', ${on})`).catch(() => {})

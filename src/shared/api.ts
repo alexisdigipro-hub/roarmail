@@ -478,6 +478,7 @@ export type MailEvent =
   | { type: 'contactPhoto'; email: string }
   /** a panel window (Settings, Files, Contacts, Statistics) asks the main window to do something */
   | { type: 'panelAction'; action: PanelAction }
+  | { type: 'appear' }
   /** an open panel window gets a new starting point (a rule from a sender, a contact) */
   | { type: 'panelSeed'; seed: unknown }
   /** a message window sent or saved: the main window shows its toast (Undo send, Draft saved) */
