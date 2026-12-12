@@ -351,8 +351,8 @@ function Theme({ s, set }: { s: Settings; set: Set }) {
             {FONTS.map(([k, label, fam]) => <option key={k} value={k} style={{ fontFamily: fam }}>{label}</option>)}
           </select>
         </Line>
-        <Line label={<>{t.rowSpace} <b className="muted">{s.rowSpace <= 2 ? t.den_tight : s.rowSpace >= 8 ? t.den_relaxed : t.den_standard}</b></>}>
-          <input type="range" min={0} max={10} step={1} value={s.rowSpace ?? 5} onChange={(e) => set('rowSpace', Number(e.target.value))} />
+        <Line label={<>{t.rowSpace} <b className="muted">{s.rowSpace <= -2 ? t.rowsName : s.rowSpace < 0 ? t.rowsSubject : s.rowSpace <= 2 ? t.den_tight : s.rowSpace >= 8 ? t.den_relaxed : t.den_standard}</b></>}>
+          <input type="range" min={-2} max={10} step={1} value={s.rowSpace ?? 5} onChange={(e) => set('rowSpace', Number(e.target.value))} />
         </Line>
         <Line label={<>{t.corners} <b className="muted">{s.radius}px</b></>}>
           <input type="range" min={4} max={16} step={2} value={s.radius} onChange={(e) => set('radius', Number(e.target.value))} />

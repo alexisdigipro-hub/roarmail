@@ -113,6 +113,51 @@ export default function App() {
   const [toast, setToast] = useState<Toast | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
   const [prefs, setPrefs] = useState<Settings>({ ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false })
+  // the seam between two mails in the list: dragged up the rows close in (at last only the sender shows), down they open
+  // (Alex, 12 Dec). The letters never change size; only the room, then the subject and the preview, go.
+  const prefsRef = useRef(prefs); prefsRef.current = prefs
+  const onSeam = (e: React.PointerEvent): HTMLElement | null => {
+    const el = e.target as HTMLElement
+    if (el.classList.contains('rows')) {
+      // the gap between two rows: the row just above the pointer
+      const rows = Array.from(el.querySelectorAll<HTMLElement>(':scope > .swipe'))
+      return rows.filter((x) => x.getBoundingClientRect().bottom <= e.clientY + 1).pop() || null
+    }
+    const row = el.closest<HTMLElement>('.swipe'); if (!row || el.closest('.quick, .pick-wrap')) return null
+    const b = row.getBoundingClientRect()
+    if (e.clientY >= b.bottom - 4) return row
+    if (e.clientY <= b.top + 3 && row.previousElementSibling?.classList.contains('swipe')) return row.previousElementSibling as HTMLElement
+    return null
+  }
+  const seamHover = (e: React.PointerEvent) => { if (e.buttons) return; (e.currentTarget as HTMLElement).style.cursor = onSeam(e) ? 'ns-resize' : '' }
+  const seamDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    const row = onSeam(e); if (!row) return
+    e.preventDefault(); e.stopPropagation()
+    const box = e.currentTarget as HTMLElement
+    box.setPointerCapture(e.pointerId)
+    let sc: HTMLElement | null = box
+    while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement
+    const y0 = e.clientY, from = Number(prefsRef.current.rowSpace ?? 5)
+    let v = from
+    document.documentElement.classList.add('seam-drag')
+    const move = (ev: PointerEvent) => {
+      const next = Math.max(-2, Math.min(10, from + Math.round((ev.clientY - y0) / 14)))
+      if (next === v) return
+      v = next
+      const top0 = row.getBoundingClientRect().top
+      const s2 = { ...prefsRef.current, rowSpace: v }
+      applyLook(s2); prefsRef.current = s2; setPrefs(s2)
+      // the row being dragged stays under the pointer
+      if (sc) sc.scrollTop += row.getBoundingClientRect().top - top0
+    }
+    const up = () => {
+      box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up)
+      document.documentElement.classList.remove('seam-drag')
+      if (v !== from) api.setSetting('rowSpace', v)
+    }
+    box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up)
+  }
   // the list head is two rows in every theme (Alex, 12 Dec 2026): the search, then the framed buttons with New
   const auraHead = true
   const [locked, setLocked] = useState(false)
@@ -1088,7 +1133,7 @@ export default function App() {
           <span style={{ transform: `rotate(${pull * 3}deg)`, opacity: pulled && !pull ? 1 : Math.min(1, pull / PULL_AT) }}><Icon name="refresh" size={18} /></span>
         </div>
         {/* a new folder, account or filter brings its rows in again, one after another (RoarMe's stagger) */}
-        <div className="rows" key={listKey} onMouseDown={band.start}>
+        <div className="rows" key={listKey} onMouseDown={band.start} onPointerDown={seamDown} onPointerMove={seamHover}>
           {band.box && <div className="rbband" style={band.box} />}
           {list.map((r) => (
             <Row key={keyOf(r)} r={r} pic={accounts.find((a) => a.email.toLowerCase() === r.fromEmail)?.avatar || senderPic(r.fromEmail)} on={selected.includes(keyOf(r))}

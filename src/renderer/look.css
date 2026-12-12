@@ -1837,3 +1837,9 @@ html:root[data-mode='light'] .list-head.two-rows .filters { border-top-color: rg
 html:root .list-head.two-rows .pill-group.filter-lens,
 html:root .list-head.two-rows .pill-group.filter-lens:is(:hover, :focus-within),
 html:root[data-mode='light'] .list-head.two-rows .pill-group.filter-lens { background: none !important; box-shadow: none !important; height: 32px; padding: 0 2px; }
+
+/* the seam between mails, dragged (App.tsx seamDown): under 0 the preview goes, then the subject */
+html[data-rows-show] .rows .msg .snip { display: none; }
+html[data-rows-show='name'] .rows .msg .subj { display: none; }
+html.seam-drag, html.seam-drag * { cursor: ns-resize !important; user-select: none !important; }
+html.seam-drag .rows .msg { transition: none !important; }
