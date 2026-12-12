@@ -1919,3 +1919,15 @@ html.app-appear:not([data-still]) .app > :nth-child(2) { animation-delay: 40ms; 
 html.app-appear:not([data-still]) .app > :nth-child(3) { animation-delay: 80ms; }
 html.app-appear:not([data-still]) .app > :nth-child(n + 4) { animation-delay: 120ms; }
 @media (prefers-reduced-motion: reduce) { html.app-appear .app > * { animation: none !important; } }
+
+/* one capsule for every action (Alex, 12 Dec 2026): the bar over the mail is gone, its buttons are in the card's
+   capsule; the subject stands at the left, in line with the card */
+html:root .viewer > .toolbar.view-drag { height: 16px; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+html:root .read .subject { text-align: left; padding-left: 4px; }
+html:root .read .card > .head .card-tools { flex-wrap: wrap; justify-content: flex-end; }
+html:root .read .card > .head .cap-sep { width: 1px; height: 16px; margin: 0 3px; align-self: center; background: var(--edge-2, rgba(127, 127, 127, .3)); }
+html:root .read .card > .head .card-tools .tool.small.on { color: #f5b400; }
+html:root .read .card > .head .card-tools .tool.small.roar { color: var(--accent, #d40000); }
+html:root .read .card > .head .who > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root .read .card > .head .head-when { font-size: 12px; margin-left: 2px; }
+html:root .read .card > .head .who { min-width: 120px; }
