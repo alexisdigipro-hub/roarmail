@@ -14,6 +14,19 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.5',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'Drag the line between two mails: up the list closes in, until only the senders show; down it opens up. The letters stay the same size.', el: 'Σύρε τη γραμμή ανάμεσα σε δύο mail: προς τα πάνω η λίστα μαζεύει, ώσπου να μείνουν μόνο οι αποστολείς· προς τα κάτω ανοίγει. Τα γράμματα μένουν ίδια.' },
+        { en: 'Settings > Appearance > Space between mails: the same as a slider, in place of Spacing.', el: 'Ρυθμίσεις > Εμφάνιση > Κενό ανάμεσα στα mail: το ίδιο σε slider, στη θέση της Πυκνότητας.' },
+        { en: 'Over the list, the search, New and the filters stand together in one card, in every theme.', el: 'Πάνω από τη λίστα, η αναζήτηση, το New και τα φίλτρα είναι μαζί σε μία κάρτα, σε όλα τα θέματα.' },
+        { en: 'Delete on several picked mails asks first, and Select All stays where it was.', el: 'Η διαγραφή πολλών επιλεγμένων mail ρωτάει πρώτα, και το Επιλογή όλων μένει στη θέση του.' },
+        { en: 'The accounts bar is resized from the gap beside it.', el: 'Η μπάρα των λογαριασμών αλλάζει μέγεθος από το κενό δίπλα της.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.4',
     date: '2026-12-11',
     sections: [
