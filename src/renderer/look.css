@@ -1992,3 +1992,14 @@ html:root .list-head.two-rows .pill-group.filter-lens:is(:hover, :focus-within) 
 html:root .list-head.two-rows .filter-lens .tool.small { width: 30px; height: 30px; flex: 0 1 30px; }
 /* the mails in the list as wide as the search card over them: 18 px from the list's sides (Alex, 12 Dec 2026) */
 html:root .list .rows { padding-left: 17px !important; padding-right: 17px !important; }
+
+/* bars put in your own order (reorder.ts): right-click or hold, the buttons tremble; the one held lifts */
+@keyframes reorder-shake { 0% { rotate: -5deg; } 50% { rotate: 5deg; } 100% { rotate: -5deg; } }
+html:root .reorder-on > [data-k] { animation: reorder-shake .26s ease-in-out infinite; cursor: grab !important; }
+html:root .reorder-on > [data-k]:nth-child(2n) { animation-delay: -.13s; animation-duration: .3s; }
+html:root .reorder-on > [data-k]:nth-child(3n) { animation-duration: .28s; }
+html:root .reorder-on { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent, #d40000) 55%, transparent) !important; }
+html:root .reorder-on > .reorder-lift { animation: none; z-index: 2; position: relative; scale: 1.18; cursor: grabbing !important;
+  background: var(--glass-2) !important; box-shadow: 0 6px 18px rgba(0, 0, 0, .25) !important; border-radius: 999px; }
+html:root .reorder-on > .cap-sep[data-k] { width: 3px; border-radius: 2px; }
+html[data-still] .reorder-on > [data-k] { animation: none; }

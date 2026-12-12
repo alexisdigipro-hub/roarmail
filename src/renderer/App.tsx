@@ -1,6 +1,7 @@
 // RoarMail's window, laid out like Airmail: accounts rail, folders, conversation list, reader.
 import { useEscape } from './escape'
 import { GENERAL_DEFAULTS, LOOK_DEFAULTS, applyLook, rowVars, useLens } from './look'
+import { useReorder } from './reorder'
 import { useSwipeTabs } from './swipe'
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from 'react'
 import type { Account, Action, Folder, ListFilter, ListScope, ListSort, MessageFull, MessageRow, OutboxItem, PromoCount, RoarProject, Rule, Settings, SwipeAction } from '../shared/api'
@@ -193,6 +194,7 @@ export default function App() {
   const folderLens = useLens<HTMLDivElement>(`${scope.accountId}|${scope.folderId || ''}|${scope.role || ''}|${folders.length}`)
   // the filter bar over the list: the chosen filter under the sliding glass, and a sideways swipe over the bar goes to
   // the next filter (19 Nov 2026; the rows keep their own swipe actions)
+  const filterOrder = useReorder('filters')
   const filterLens = useLens<HTMLDivElement>(`${scope.filter || ''}|${scope.accountId}|${scope.role || ''}|${!results}|${searchOpen}`, 'lens-pick')
   const filterSwipe = useSwipeTabs<ListFilter | ''>(['', ...FILTERS.map(([f]) => f)], scope.filter || '', (f) => setScope((s) => ({ ...s, filter: f || undefined })))
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -1061,30 +1063,30 @@ export default function App() {
           </div>)}
           {!results && (auraHead || !searchOpen) && (<>
             <div className="filters" ref={filterSwipe.ref}>
-              <div className="pill-group lens filter-lens" ref={filterLens}>
+              <div className="pill-group lens filter-lens" ref={(el) => { filterLens.current = el; filterOrder(el) }}>
               {!auraHead && <button className="tool small" title={`${t.search} (/)`} onClick={openSearch}><Icon name="search" size={15} /></button>}
               {!auraHead && <span className="sep" />}
               {FILTERS.map(([f, icon, label]) => (
-                <button key={f} className={`tool small ${scope.filter === f ? 'on-filter lens-pick' : ''} ${f === 'promos' ? 'promo-btn' : ''}`} title={t[label]}
+                <button key={f} data-k={f} className={`tool small ${scope.filter === f ? 'on-filter lens-pick' : ''} ${f === 'promos' ? 'promo-btn' : ''}`} title={t[label]}
                   onClick={() => setScope((s) => ({ ...s, filter: s.filter === f ? undefined : f }))}><Icon name={icon} size={15} filled={f === 'flagged' && scope.filter === f} />
                   {/* Promotions' unread count rides on its own filter button (Alex, 3 Nov 2026: the pill under the bar sat oddly) */}
                   {f === 'promos' && inboxOf(scope) && prefs.promosApart && !!promos?.unread && <i className="promo-count">{promos.unread > 99 ? '99+' : promos.unread}</i>}</button>
               ))}
-              <button className={`tool small ${scope.day ? 'on-filter' : ''}`} title={t.fl_day}
+              <button data-k="day" className={`tool small ${scope.day ? 'on-filter' : ''}`} title={t.fl_day}
                 onClick={() => { setDayPick(dayKey(scope.day || Date.now())); setPop(pop === 'day' ? null : 'day') }}><Icon name="calendar" size={15} /></button>
-              <button className={`tool small ${scope.sort && scope.sort !== 'date' || scope.oldest ? 'on-filter' : ''}`} title={t.fl_sort}
+              <button data-k="sort" className={`tool small ${scope.sort && scope.sort !== 'date' || scope.oldest ? 'on-filter' : ''}`} title={t.fl_sort}
                 onClick={() => setPop(pop === 'sort' ? null : 'sort')}><Icon name="sort" size={15} /></button>
-              <button className={`tool small ${scope.person ? 'on-filter' : ''}`} disabled={!scope.person && !current}
+              <button data-k="person" className={`tool small ${scope.person ? 'on-filter' : ''}`} disabled={!scope.person && !current}
                 title={scope.person ? `${t.fl_personOff}` : current ? `${t.fl_person} ${current.fromName || current.fromEmail}` : t.fl_personHint}
                 onClick={() => setScope((s) => ({ ...s, person: s.person ? undefined : current?.fromEmail }))}><Icon name="target" size={15} /></button>
               {/* several picked (Alex, 29 Oct): Delete in the bar. It stands left of Select All, never where the pointer
                   just clicked, and asks first (Alex, 12 Dec 2026: "two clicks and everything is gone") */}
               {chosen.length > 1 && (
-                <button className="tool small danger-tool" title={`${t.trashIt} (${chosen.length})`}
+                <button data-k="trash" className="tool small danger-tool" title={`${t.trashIt} (${chosen.length})`}
                   onClick={() => { if (confirm(t.trashManyQ.replace('{n}', String(chosen.length)))) act(chosen, 'trash') }}><Icon name="trash" size={15} /></button>
               )}
               {/* Select All in every folder (Alex, 25 Nov 2026: "a button to pick all the mails and delete them"); again: none */}
-              <button className={`tool small ${list.length > 1 && chosen.length === list.length ? 'on-filter' : ''}`} disabled={list.length < 2}
+              <button data-k="all" className={`tool small ${list.length > 1 && chosen.length === list.length ? 'on-filter' : ''}`} disabled={list.length < 2}
                 title={list.length > 1 && chosen.length === list.length ? t.selNone : `${t.selAll} (⌘A)`}
                 onClick={() => setSelected(list.length > 1 && chosen.length === list.length ? (current ? [keyOf(current)] : []) : list.map(keyOf))}><Icon name="check" size={15} /></button>
               </div>
