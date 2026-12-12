@@ -1990,3 +1990,5 @@ html:root .read > .subject + .card > .head .card-tools { padding: 2px 4px; }
 html:root .list-head.two-rows .pill-group.filter-lens,
 html:root .list-head.two-rows .pill-group.filter-lens:is(:hover, :focus-within) { justify-content: space-evenly !important; gap: 0 !important; padding: 0 4px !important; }
 html:root .list-head.two-rows .filter-lens .tool.small { width: 30px; height: 30px; flex: 0 1 30px; }
+/* the mails in the list as wide as the search card over them: 18 px from the list's sides (Alex, 12 Dec 2026) */
+html:root .list .rows { padding-left: 17px !important; padding-right: 17px !important; }
