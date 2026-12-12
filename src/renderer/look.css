@@ -2003,3 +2003,36 @@ html:root .reorder-on > .reorder-lift { animation: none; z-index: 2; position: r
   background: var(--glass-2) !important; box-shadow: 0 6px 18px rgba(0, 0, 0, .25) !important; border-radius: 999px; }
 html:root .reorder-on > .cap-sep[data-k] { width: 3px; border-radius: 2px; }
 html[data-still] .reorder-on > [data-k] { animation: none; }
+
+/* the head on one line and its arrow (Alex, 12 Dec 2026): the name, the addresses beside it, the date at the right;
+   the round arrow on the foot's middle opens the head and the mail half as big again */
+html:root .read .card > .head { position: relative; }
+html:root .read .card > .head .who-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; white-space: nowrap; overflow: hidden; }
+html:root .read .card > .head .who-line > * { flex: none; }
+html:root .read .card > .head .who-line .head-sub { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: baseline; gap: 8px; font-size: 12.5px !important; color: var(--muted); }
+html:root .read .card > .head .head-sub .addr { color: inherit; }
+html:root .read .card > .head .head-to { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html:root .read .card > .head .head-to svg { opacity: .55; flex: none; }
+html:root .read .card > .head .head-rt > .head-when { font-size: 12px !important; color: var(--muted); white-space: nowrap; margin: 0 4px 0 0; }
+html:root .read .card > .head .head-when .addr { color: inherit; }
+html:root .read .card > .head .head-grow { position: absolute; left: 50%; bottom: 0; width: 26px; height: 16px; transform: translate(-50%, 50%); display: grid; place-items: center; padding: 0; border-radius: 999px; border: 1px solid var(--edge); background: var(--panel, #fff); color: var(--muted); cursor: pointer; z-index: 2; opacity: .75; transition: opacity .15s, color .15s; }
+html:root .read .card > .head:hover .head-grow, html:root .read .card > .head .head-grow:hover { opacity: 1; color: var(--text); }
+html:root .read .card > .head .head-grow svg { transform: rotate(90deg); transition: transform .3s cubic-bezier(.25, 1.35, .45, 1); }
+html:root .read .card.big-read > .head .head-grow svg { transform: rotate(-90deg); }
+html:root .read > .subject + .card.big-read > .head { min-height: 66px; padding: 10px 10px 12px 14px; gap: 14px; transition: min-height .3s; }
+html:root .read > .subject + .card.big-read > .head .avatar { width: 48px; height: 48px; font-size: 16px; }
+html:root .read > .subject + .card.big-read > .head .who b { font-size: 19.5px; }
+html:root .read > .subject + .card.big-read > .head .who-line { flex-wrap: wrap; row-gap: 2px; white-space: normal; }
+html:root .read > .subject + .card.big-read > .head .who-line .head-sub { flex-basis: 100%; font-size: 15px !important; white-space: nowrap; }
+html:root .read > .subject + .card.big-read > .head .head-rt > .head-when { font-size: 15px !important; }
+html:root .read > .subject + .card.big-read > .head .card-tools .tool.small { width: 36px; height: 36px; }
+html:root .read > .subject + .card.big-read > .head .card-tools svg { width: 19px; height: 19px; }
+
+/* a new message's window (Alex, 12 Dec 2026: "two lines, two curves at the corner"): the card stood flush with the
+   window with square corners and a rim, under the Mac's own round corner. It floats now as the main window's columns,
+   one clear curve of its own, the window's strip around it moves the window */
+html.compose-window .compose-win { padding: var(--gap, 14px); padding-top: 38px; box-sizing: border-box; -webkit-app-region: drag; }
+html.compose-window .compose-win > .composer.windowed { border-radius: var(--R, 19px) !important; -webkit-app-region: no-drag; }
+html.compose-window .composer.windowed .composer-head { -webkit-app-region: drag; }
+[data-platform='darwin'].compose-window .composer.windowed .composer-head { padding-left: 16px; }
+html:root .read > .subject:has(+ .card.big-read) { font-size: 21px; padding-top: 14px; padding-bottom: 13px; }
