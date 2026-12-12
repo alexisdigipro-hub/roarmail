@@ -71,21 +71,8 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
 
   return (
     <section className="viewer">
-      <div className="toolbar">
-        <button className="tool" title={`${t.reply} (R)`} onClick={() => reply('reply')}><Icon name="reply" /></button>
-        <button className="tool" title={`${t.replyAll} (A)`} onClick={() => reply('replyAll')}><Icon name="replyAll" /></button>
-        <button className="tool" title={`${t.forward} (F)`} onClick={() => reply('forward')}><Icon name="forward" /></button>
-        <span className="sep" />
-        <button className="tool" title={`${t.archiveIt} (E)`} onClick={() => onAct('archive')}><Icon name="archive" /></button>
-        <button className="tool" title={`${t.trashIt} (#)`} onClick={() => onAct('trash')}><Icon name="trash" /></button>
-        <button className="tool" title={`${t.moveTo} (M)`} onClick={() => onAct('move')}><Icon name="folder" /></button>
-        <button className="tool" title={`${t.snoozeIt} (B)`} onClick={() => onAct('snooze')}><Icon name="clock" /></button>
-        <button className={`tool ${row.flagged ? 'on' : ''}`} title={`${row.flagged ? t.unflag : t.flag} (S)`}
-          onClick={() => onAct(row.flagged ? 'unflag' : 'flag')}><Icon name="star" filled={row.flagged} /></button>
-        <button className="tool" title={`${t.markUnread} (U)`} onClick={() => onAct('unseen')}><Icon name="unread" /></button>
-        <span className="sep" />
-        <button className="tool roar" title={t.rm_share} onClick={() => last.current && onRoar('share', last.current)}><Icon name="roar" /></button>
-      </div>
+      {/* the actions that stood here now live in the mail's own card (Alex, 12 Dec 2026); this strip only drags the window */}
+      <div className="toolbar view-drag" />
 
       <div className={`read in-${way || 'click'}`} key={key}>
         <h2 className="subject" onContextMenu={async (e) => {
@@ -106,7 +93,7 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
           ? <MessageCard key={m.id} id={m.id} accounts={accounts} prefs={prefs} isLast={m === items[items.length - 1]}
               onLoaded={(full) => { if (m === items[items.length - 1]) last.current = full }}
               onFold={items.length > 1 ? () => setOpen((s) => { const n = new Set(s); n.delete(m.id); return n }) : undefined}
-              onCompose={onCompose} onRule={onRule} onContact={onContact} onWriteTo={onWriteTo} onAllMail={onAllMail} onFind={onFind} onSnooze={() => onAct('snooze')}
+              onCompose={onCompose} onRule={onRule} onContact={onContact} onWriteTo={onWriteTo} onAllMail={onAllMail} onFind={onFind} onSnooze={() => onAct('snooze')} onThread={onAct} flagged={row.flagged} onShare={(full) => onRoar('share', full)}
               onTrash={() => { if (items.length === 1) onAct('trash'); else window.roarmail.act([m.id], 'trash').then(() => setItems((l) => (l ? l.filter((x) => x.id !== m.id) : l))).catch(() => {}) }} />
           : (
             <button key={m.id} className="folded" onClick={() => setOpen((s) => new Set(s).add(m.id))}>
@@ -121,8 +108,9 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
   )
 }
 
-function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose, onRule, onContact, onWriteTo, onAllMail, onFind, onSnooze, onTrash }: {
+function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose, onRule, onContact, onWriteTo, onAllMail, onFind, onSnooze, onTrash, onThread, flagged, onShare }: {
   onTrash?: () => void
+  onThread?: (a: RowAction) => void; flagged?: boolean; onShare?: (m: MessageFull) => void
   id: string; accounts: Account[]; prefs: Settings; isLast: boolean
   onLoaded: (m: MessageFull) => void; onFold?: () => void; onCompose: (kind: ComposeKind, m: MessageFull) => void
   onRule: (m: MessageFull) => void
@@ -259,20 +247,27 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
         {(() => { const pic = accounts.find((a) => a.email.toLowerCase() === m.fromEmail)?.avatar || senderPic(m.fromEmail); return (
           <div className={`avatar ${pic ? 'pic' : ''}`} style={{ background: pic ? '#fff' : tint(m.fromEmail) }}>{pic ? <img src={pic} alt="" /> : initials(m.fromName || m.fromEmail)}</div>) })()}
         <div className="who">
-          <div><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover></div>
+          <div><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover> <span className="head-when muted small" onClick={(e) => e.stopPropagation()}>· <button type="button" className="addr" title={t.dm_title} onClick={(e) => dateMenu(e)} onContextMenu={(e) => dateMenu(e)}>{fullDate(m.date)}</button></span></div>
           <div className="muted small head-sub">{m.fromName && <><button type="button" className="addr muted" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromEmail}</button> · </>}{t.to}: {chips(m.to)}{m.cc.length > 0 && <> · {t.cc}: {chips(m.cc)}</>}</div>
         </div>
         <div className="head-rt">
-        <div className="muted small date" onClick={(e) => e.stopPropagation()}>
-          <button type="button" className="addr" title={t.dm_title} onClick={(e) => dateMenu(e)} onContextMenu={(e) => dateMenu(e)}>{fullDate(m.date)}</button>
-          {acc && <button type="button" className="acc-dot-btn" title={acc.email} onClick={(e) => accountMenu(e)} onContextMenu={(e) => accountMenu(e)}><i className="acc-dot" style={{ background: acc.color }} /></button>}
-        </div>
+        {acc && <div className="muted small date" onClick={(e) => e.stopPropagation()}><button type="button" className="acc-dot-btn" title={acc.email} onClick={(e) => accountMenu(e)} onContextMenu={(e) => accountMenu(e)}><i className="acc-dot" style={{ background: acc.color }} /></button></div>}
         <div className="card-tools" onClick={(e) => e.stopPropagation()}>
           {/* the message's own actions sit with the head, in one capsule (Alex, 12 Dec 2026, 3 of the samples) */}
           {onTrash && <button className="tool small" title={t.trashIt} onClick={onTrash}><Icon name="trash" size={15} /></button>}
           <button className="tool small" title={t.reply} onClick={() => onCompose('reply', m)}><Icon name="reply" size={15} /></button>
           <button className="tool small" title={t.replyAll} onClick={() => onCompose('replyAll', m)}><Icon name="replyAll" size={15} /></button>
           <button className="tool small" title={t.forward} onClick={() => onCompose('forward', m)}><Icon name="forward" size={15} /></button>
+          {onThread && <>
+            <span className="cap-sep" />
+            <button className="tool small" title={`${t.archiveIt} (E)`} onClick={() => onThread('archive')}><Icon name="archive" size={15} /></button>
+            <button className="tool small" title={`${t.moveTo} (M)`} onClick={() => onThread('move')}><Icon name="folder" size={15} /></button>
+            <button className="tool small" title={`${t.snoozeIt} (B)`} onClick={() => onThread('snooze')}><Icon name="clock" size={15} /></button>
+            <button className={`tool small ${flagged ? 'on' : ''}`} title={`${flagged ? t.unflag : t.flag} (S)`} onClick={() => onThread(flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={flagged} /></button>
+            <button className="tool small" title={`${t.markUnread} (U)`} onClick={() => onThread('unseen')}><Icon name="unread" size={15} /></button>
+            {onShare && <button className="tool small roar" title={t.rm_share} onClick={() => onShare(m)}><Icon name="roar" size={15} /></button>}
+            <span className="cap-sep" />
+          </>}
           <button className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
             onClick={() => {
               if (!blocked && !confirm(`${t.blockQ}\n\n${m.fromEmail}`)) return
