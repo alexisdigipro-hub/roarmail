@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.13',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'A mail no longer shows the sender\'s picture: the name stands alone, a little larger.', el: 'Το mail δεν δείχνει πια την εικόνα του αποστολέα: μένει μόνο το όνομα, λίγο μεγαλύτερο.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.12',
     date: '2026-12-12',
     sections: [
