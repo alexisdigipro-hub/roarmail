@@ -10,7 +10,6 @@ import { FONTS, TEXT_SIZES, fontStack, useLens } from '../look'
 import { fullDate, lang, size, t, when, type Key } from '../i18n'
 import { Icon } from './Icon'
 import { FOLD_CSS, FWD_CSS, foldForwardHeads, foldQuotes, isForward, wireFold, wireForwards } from '../quoteFold'
-import { useSenderIcons } from '../senders'
 import { useReorder } from '../reorder'
 import { SenderHover } from './Contacts'
 
@@ -98,7 +97,6 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
               onTrash={() => { if (items.length === 1) onAct('trash'); else window.roarmail.act([m.id], 'trash').then(() => setItems((l) => (l ? l.filter((x) => x.id !== m.id) : l))).catch(() => {}) }} />
           : (
             <button key={m.id} className="folded" onClick={() => setOpen((s) => new Set(s).add(m.id))}>
-              <div className="avatar small-av" style={{ background: tint(m.fromEmail), ['--av-c' as any]: tint(m.fromEmail) }}>{initials(m.fromName || m.fromEmail)}</div>
               <b className={m.seen ? '' : 'unread'}>{m.fromName || m.fromEmail}</b>
               <span className="grow ellipsis muted">{m.snippet}</span>
               <span className="muted small">{when(m.date)}</span>
@@ -127,7 +125,6 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   const [images, setImages] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const [note, setNote] = useState('')
-  const senderPic = useSenderIcons(m ? [m.fromEmail] : [], prefs.senderPictures)
   // the arrow on the head's foot (Alex, 12 Dec 2026): the head half as big again, kept for every mail; the mail itself
   // keeps the size its sender gave it (Alex, 12 Dec: "by mistake it makes the mail big too")
   const [big, setBigState] = useState(() => { try { return localStorage.getItem('roarmail.bigRead') === '1' } catch { return false } })
@@ -252,8 +249,7 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
   return (
     <article className={`card ${isLast ? 'last' : ''} ${big ? 'big-read' : ''}`}>
       <header className="head" onClick={onFold} style={{ cursor: onFold ? 'pointer' : undefined }} onContextMenu={(e) => moreMenu(e)}>
-        {(() => { const pic = accounts.find((a) => a.email.toLowerCase() === m.fromEmail)?.avatar || senderPic(m.fromEmail); return (
-          <div className={`avatar ${pic ? 'pic' : ''}`} style={{ background: pic ? '#fff' : tint(m.fromEmail) }}>{pic ? <img src={pic} alt="" /> : initials(m.fromName || m.fromEmail)}</div>) })()}
+        {/* no sender picture in a message (Alex, 12 Dec 2026): the name alone, a little larger */}
         <div className="who">
           <div className="who-line"><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover>
             {/* the addresses on the name's line (Alex, 12 Dec 2026), the date over at the right */}
