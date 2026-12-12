@@ -1820,3 +1820,20 @@ html:root[data-mode='light'] .list-head.two-rows .new-plus { background: #fff; b
 
 /* the room between the mails in the list (Alex, 12 Dec 2026): Settings > Appearance > Space between mails, a slider */
 html:root .rows .msg { padding-top: var(--row-py, 11px); padding-bottom: var(--row-py, 11px); margin-bottom: var(--row-gap, 2px); }
+
+/* The list head as one card (Alex, 12 Dec, B of the samples): the search, New and the filters in one frame, a hairline between them */
+html:root .list-head.two-rows { background: var(--glass); box-shadow: inset 0 0 0 1px var(--edge); border-radius: 20px; padding: 3px 4px !important; gap: 0 !important; margin: 6px 8px; transition: box-shadow .2s; }
+html:root .list-head.two-rows:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent); }
+html:root[data-mode='light'] .list-head.two-rows { background: rgba(0, 0, 0, .03); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .09); }
+html:root[data-mode='light'] .list-head.two-rows:focus-within { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22); }
+html:root .list-head.two-rows .search,
+html:root .list-head.two-rows .search:focus-within,
+html:root[data-mode='light'] .list-head.two-rows .search { background: none !important; box-shadow: none !important; }
+html:root .list-head.two-rows .new-plus,
+html:root[data-mode='light'] .list-head.two-rows .new-plus { background: none !important; box-shadow: none !important; height: 32px; }
+html:root .list-head.two-rows .new-plus:hover { background: color-mix(in srgb, var(--text) 10%, transparent) !important; }
+html:root .list-head.two-rows .filters { border-top: 1px solid var(--edge); padding-top: 2px; margin: 0 10px; }
+html:root[data-mode='light'] .list-head.two-rows .filters { border-top-color: rgba(0, 0, 0, .09); }
+html:root .list-head.two-rows .pill-group.filter-lens,
+html:root .list-head.two-rows .pill-group.filter-lens:is(:hover, :focus-within),
+html:root[data-mode='light'] .list-head.two-rows .pill-group.filter-lens { background: none !important; box-shadow: none !important; height: 32px; padding: 0 2px; }
