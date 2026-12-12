@@ -16,6 +16,9 @@ const sha1 = (b) => crypto.createHash('sha1').update(b).digest('hex')
 // Gmail shows every label as a folder, so one mail sits in many of them: only All Mail (\\All) is archived, which holds
 // every mail but Spam and Trash (those empty themselves), and a mail is deleted by moving it to Trash and expunging it
 // there; an expunge from All Mail alone would leave it in Trash or under its labels, depending on the account's setting.
+// imapflow's own words ("Command failed") say nothing: the server's answer is in responseText (never the command, which
+// can carry the sign-in token)
+const imapErr = (e) => [e?.message || e, e?.responseText, e?.serverResponseCode].filter(Boolean).join(' | ').slice(0, 300)
 const isGmail = (cfg) => /(^|\.)(gmail|googlemail)\.com$/i.test(String(cfg.imap_host || ''))
 
 // ---- a zip with a password (PKWARE's classic encryption, stored, no compression), for the few mails pCloud's own
@@ -78,7 +81,7 @@ export function archiveKick() {
         const after = await ask({ op: 'next' })
         if (!after.job || after.job.id !== n.job.id || after.job.state === n.job.state) break
       }
-    } catch (e) { archiveState.last = String(e?.message || e).slice(0, 300); console.error('archive', archiveState.last) }
+    } catch (e) { archiveState.last = imapErr(e); console.error('archive', archiveState.last) }
     finally { running = false; archiveState.running = false; archiveState.at = Date.now() }
   })()
   return { started: true }
@@ -102,8 +105,13 @@ async function runJob({ job, cfg, cred, key, vault }) {
       for (const f of await c.list()) {
         if (gmail && f.specialUse !== '\\All') continue
         if (f.flags?.has?.('\\Noselect') || f.flags?.has?.('\\NonExistent') || SKIP.test(f.path)) continue
-        const box = await c.mailboxOpen(f.path, { readOnly: true })
-        const uids = box.exists ? ((await c.search({ before }, { uid: true })) || []) : []
+        // a folder the server will not open or search (Outlook's own special folders) is left out, not the whole job
+        // (12 Dec 2026: digipro@hotmail.gr stood at 'count' with "Command failed")
+        let box, uids
+        try {
+          box = await c.mailboxOpen(f.path, { readOnly: true })
+          uids = box.exists ? ((await c.search({ before }, { uid: true })) || []) : []
+        } catch (e) { console.error('archive count', f.path, imapErr(e)); continue }
         let size = 0
         for (let i = 0; i < uids.length; i += 2000) for await (const m of c.fetch(uids.slice(i, i + 2000).join(','), { uid: true, size: true }, { uid: true })) size += m.size || 0
         folders.push({ path: f.path, name: f.name || f.path, role: f.specialUse || '', all: box.exists || 0, total: uids.length, size, done: 0, failed: 0, last: 0, uv: String(box.uidValidity || '') })
