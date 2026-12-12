@@ -1081,10 +1081,10 @@ export default function App() {
                 onClick={() => setScope((s) => ({ ...s, person: s.person ? undefined : current?.fromEmail }))}><Icon name="target" size={15} /></button>
               {/* several picked (Alex, 29 Oct): Delete in the bar. It stands left of Select All, never where the pointer
                   just clicked, and asks first (Alex, 12 Dec 2026: "two clicks and everything is gone") */}
-              {chosen.length > 1 && (
-                <button data-k="trash" className="tool small danger-tool" title={`${t.trashIt} (${chosen.length})`}
-                  onClick={() => { if (confirm(t.trashManyQ.replace('{n}', String(chosen.length)))) act(chosen, 'trash') }}><Icon name="trash" size={15} /></button>
-              )}
+              {/* always there (Alex, 12 Dec 2026): faint with nothing picked; one picked goes at once, several ask first */}
+              <button data-k="trash" className={`tool small ${chosen.length > 1 ? 'danger-tool' : ''}`} disabled={chosen.length < 1}
+                title={chosen.length > 1 ? `${t.trashIt} (${chosen.length})` : t.trashIt}
+                onClick={() => { if (chosen.length === 1 || confirm(t.trashManyQ.replace('{n}', String(chosen.length)))) act(chosen, 'trash') }}><Icon name="trash" size={15} /></button>
               {/* Select All in every folder (Alex, 25 Nov 2026: "a button to pick all the mails and delete them"); again: none */}
               <button data-k="all" className={`tool small ${list.length > 1 && chosen.length === list.length ? 'on-filter' : ''}`} disabled={list.length < 2}
                 title={list.length > 1 && chosen.length === list.length ? t.selNone : `${t.selAll} (⌘A)`}
