@@ -2046,3 +2046,9 @@ html:root .rows .msg .acc-bar { display: none; }
 /* a message's sender without a picture, the name a little larger (Alex, 12 Dec 2026) */
 html:root .read .card > .head .who b, html:root .read > .subject + .card > .head .who b { font-size: 15.5px; }
 html:root .read .folded b { font-size: 14.5px; }
+
+/* the filter bar's menus (the day, the sort…) stand over the list (Alex, 12 Dec 2026: "the menu has holes"): the list's
+   rows, each a layer of its own, were painted over them */
+html:root .list > .list-head { position: relative; z-index: 40; }
+html:root .list-head .pop { background-color: #fff !important; }
+html:root[data-mode='dark'] .list-head .pop { background-color: #24272d !important; }

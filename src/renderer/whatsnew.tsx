@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.14',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'The filter bar\'s menus (the day, the sort) stand solid over the list, with nothing showing through.', el: 'Τα μενού της μπάρας των φίλτρων (μέρα, ταξινόμηση) στέκονται συμπαγή πάνω από τη λίστα, χωρίς να φαίνεται τίποτα από πίσω.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.13',
     date: '2026-12-12',
     sections: [
