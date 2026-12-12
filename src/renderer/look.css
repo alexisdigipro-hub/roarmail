@@ -1949,3 +1949,18 @@ html:root[data-mode='light'] .read > .subject + .card > .head::before { backgrou
 html:root .viewer > .toolbar.view-drag { height: 6px; }
 html:root .viewer > .read { padding-top: 0; }
 html:root .read > .subject { margin-top: 0; }
+
+/* the search card and the mail's head card the same height, their hairlines on one line (Alex, 12 Dec 2026):
+   each 82 px, two rows of 38 px under 3 px of room, the hairline at 41 px */
+html:root .list-head.two-rows { padding: 3px 4px !important; }
+html:root .list-head.two-rows .search-row { height: 38px; }
+html:root .list-head.two-rows .filters { height: 38px; padding-top: 0; box-sizing: border-box; }
+html:root .read > .subject { box-sizing: border-box; height: 41px; padding: 0 18px; display: flex; align-items: center; justify-content: center;
+  font-size: 15.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; }
+html:root .read > .subject .count-pill { flex: none; }
+html:root .read > .subject + .card > .head { box-sizing: border-box; min-height: 41px; padding: 3px 4px 3px 8px; gap: 8px; }
+html:root .read > .subject + .card > .head .avatar { width: 30px; height: 30px; font-size: 11px; }
+html:root .read > .subject + .card > .head .who { line-height: 1.2; }
+html:root .read > .subject + .card > .head .who b { font-size: 13px; }
+html:root .read > .subject + .card > .head .head-sub, html:root .read > .subject + .card > .head .head-when { font-size: 11px; }
+html:root .read > .subject + .card > .head .card-tools .tool.small { width: 27px; height: 27px; }
