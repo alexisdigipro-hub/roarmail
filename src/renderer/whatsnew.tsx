@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.12',
+    date: '2026-12-12',
+    sections: [
+      { where: 'all', items: [
+        { en: 'With the head made bigger, the capsule of a mail\'s buttons stays at its usual size.', el: 'Όταν μεγαλώνει η κεφαλή, η κάψουλα με τα κουμπιά του mail μένει στο κανονικό της μέγεθος.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.11',
     date: '2026-12-12',
     sections: [
