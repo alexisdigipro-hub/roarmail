@@ -113,7 +113,8 @@ export default function App() {
   const [toast, setToast] = useState<Toast | null>(null)
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
   const [prefs, setPrefs] = useState<Settings>({ ...LOOK_DEFAULTS, ...GENERAL_DEFAULTS, undoSendSeconds: 5, composeIn: 'window', swipeLeft: 'trash', swipeRight: 'archive', blockTrackers: true, stripTracking: true, lock: false, lockAfter: 15, appearance: 'system', runAtLogin: false })
-  const auraHead = prefs.theme === 'aura'
+  // the list head is two rows in every theme (Alex, 12 Dec 2026): the search, then the framed buttons with New
+  const auraHead = true
   const [locked, setLocked] = useState(false)
   const [syncing, setSyncing] = useState<Record<string, boolean>>({})
   const [update, setUpdate] = useState<{ status: string; version: string } | null>(null)
@@ -981,14 +982,15 @@ export default function App() {
             )}
             <button className="tool compose-btn" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="newmail" size={17} /><span>{t.newShort}</span></button>
           </div>}
-          {(auraHead || searchOpen || query) && (
+          {(auraHead || searchOpen || query) && (<div className="search-row">
             <label className="search search-cap">
               <Icon name="search" size={15} />
               <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={scope.accountId === 'all' ? t.searchAll : `${t.searchIn} ${accounts.find((a) => a.id === scope.accountId)?.description || accounts.find((a) => a.id === scope.accountId)?.email || ''}`.trim()}
                 onBlur={() => { if (!query.trim()) setSearchOpen(false) }} />
               {(!auraHead || query) && <button title={t.cancel} onMouseDown={(e) => e.preventDefault()} onClick={closeSearch}><Icon name="close" size={13} /></button>}
             </label>
-          )}
+            {auraHead && <button className="tool new-plus" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="plus" size={15} /><span>{t.newShort}</span></button>}
+          </div>)}
           {!results && (auraHead || !searchOpen) && (<>
             <div className="filters" ref={filterSwipe.ref}>
               <div className="pill-group lens filter-lens" ref={filterLens}>
@@ -1007,16 +1009,16 @@ export default function App() {
               <button className={`tool small ${scope.person ? 'on-filter' : ''}`} disabled={!scope.person && !current}
                 title={scope.person ? `${t.fl_personOff}` : current ? `${t.fl_person} ${current.fromName || current.fromEmail}` : t.fl_personHint}
                 onClick={() => setScope((s) => ({ ...s, person: s.person ? undefined : current?.fromEmail }))}><Icon name="target" size={15} /></button>
+              {/* several picked (Alex, 29 Oct): Delete in the bar. It stands left of Select All, never where the pointer
+                  just clicked, and asks first (Alex, 12 Dec 2026: "two clicks and everything is gone") */}
+              {chosen.length > 1 && (
+                <button className="tool small danger-tool" title={`${t.trashIt} (${chosen.length})`}
+                  onClick={() => { if (confirm(t.trashManyQ.replace('{n}', String(chosen.length)))) act(chosen, 'trash') }}><Icon name="trash" size={15} /></button>
+              )}
               {/* Select All in every folder (Alex, 25 Nov 2026: "a button to pick all the mails and delete them"); again: none */}
-              <span className="sep" />
               <button className={`tool small ${list.length > 1 && chosen.length === list.length ? 'on-filter' : ''}`} disabled={list.length < 2}
                 title={list.length > 1 && chosen.length === list.length ? t.selNone : `${t.selAll} (⌘A)`}
                 onClick={() => setSelected(list.length > 1 && chosen.length === list.length ? (current ? [keyOf(current)] : []) : list.map(keyOf))}><Icon name="check" size={15} /></button>
-              {/* several picked (Alex, 29 Oct): Delete right in the bar */}
-              {chosen.length > 1 && (<>
-                <span className="sep" />
-                <button className="tool small danger-tool" title={`${t.trashIt} (${chosen.length})`} onClick={() => act(chosen, 'trash')}><Icon name="trash" size={15} /></button>
-              </>)}
               </div>
               <span className="grow" />
               {searching && <span className="muted small">{t.searchingServers}</span>}
@@ -1026,7 +1028,9 @@ export default function App() {
                   {binRole === 'spam' ? t.fm_emptyJunk : t.fm_emptyTrash}
                 </button>
               )}
-              {auraHead && <button className="tool new-plus" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="plus" size={18} /></button>}
+              {auraHead && scope.filter === 'promos' && inboxOf(scope) && !!promos?.senders && (
+                <button className="pill small ghost" title={t.pm_unsubHint} onClick={unsubUnopened}>{t.pm_unsub}</button>
+              )}
               {pop === 'day' && (
                 <div className="pop day-pop" onKeyDown={(e) => { if (e.key === 'Escape') setPop(null) }}>
                   <input type="date" value={dayPick} autoFocus onChange={(e) => setDayPick(e.target.value)} />
