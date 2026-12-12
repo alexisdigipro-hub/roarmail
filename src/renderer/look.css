@@ -1931,3 +1931,9 @@ html:root .read .card > .head .card-tools .tool.small.roar { color: var(--accent
 html:root .read .card > .head .who > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html:root .read .card > .head .head-when { font-size: 12px; margin-left: 2px; }
 html:root .read .card > .head .who { min-width: 120px; }
+/* when the capsule does not fit beside the sender it takes its own line under, at the right */
+html:root .read .card > .head { flex-wrap: wrap; row-gap: 8px; }
+html:root .read .card > .head .who { flex: 1 1 160px; }
+html:root .read .card > .head .head-rt { margin-left: auto; max-width: 100%; }
+html:root .read .card > .head .card-tools { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+html:root .read .card > .head .card-tools::-webkit-scrollbar { display: none; }
