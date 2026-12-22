@@ -1,0 +1,185 @@
+// The mail engine itself (src/main/mail.ts) against a mail server in memory (test/fake): send, delete, drafts, undo, the
+// Roar Account's sync between two computers. (Alex, 22 Dec 2026: the tests covered none of what can lose a mail.)
+import test, { after } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { build } from 'esbuild'
+
+const root = path.resolve(import.meta.dirname, '..')
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'roarmail-engine-'))
+const fake = (n: string) => path.join(root, 'test/fake', n)
+await build({
+  stdin: { contents: `export { MailService } from './src/main/mail'; export { openStore } from './src/main/store'`, resolveDir: root, loader: 'ts' },
+  bundle: true, platform: 'node', format: 'cjs', outfile: path.join(out, 'engine.cjs'), loader: { '.sql': 'text' }, logLevel: 'error',
+  alias: { electron: fake('electron.js'), 'better-sqlite3': fake('better-sqlite3.js'), imapflow: fake('imapflow.js') },
+  // the mail library stays real where it writes mail; only what sends is a stand-in
+  plugins: [{ name: 'post', setup(b) { b.onResolve({ filter: /^nodemailer$/ }, () => ({ path: fake('nodemailer.js') })) } }],
+})
+const req = createRequire(import.meta.url)
+const { serverOf, put } = req(fake('imapflow.js'))
+const post = () => (globalThis as any).MAIL_POST as { sent: { envelope: any; raw: string }[]; fail: string | null }
+
+const open: any[] = []
+after(() => { for (const s of open) { clearInterval(s.ticker); clearInterval(s.poll) } fs.rmSync(out, { recursive: true, force: true }) })
+
+/** a computer of its own: its data folder, its database, its engine */
+function computer() {
+  process.env.ROARMAIL_TEST_DIR = fs.mkdtempSync(path.join(out, 'pc-'))
+  const file = path.join(out, 'engine.cjs')
+  delete req.cache[file]
+  const { MailService, openStore } = req(file)
+  const events: any[] = []
+  const mail = new MailService(openStore(), (e: any) => events.push(e), () => {})
+  open.push(mail)
+  return { mail, events, dir: process.env.ROARMAIL_TEST_DIR }
+}
+let n = 0
+const settle = async (ok: () => unknown, what: string) => { for (let i = 0; i < 300; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 10)) } assert.fail(`never happened: ${what}`) }
+const letter = (subject: string, from = 'Maria <maria@north.gr>') => `From: ${from}\r\nTo: alex@lions.gr\r\nSubject: ${subject}\r\nMessage-ID: <${++n}@north.gr>\r\nDate: ${new Date(Date.now() - n * 1000).toUTCString()}\r\n\r\nHello ${subject}\r\n`
+
+async function withAccount(...subjects: string[]) {
+  const pc = computer()
+  const user = `alex${++n}@lions.gr`
+  const box = (name: string) => serverOf(user).boxes.get(name).mails as { raw: string; uid: number; flags: Set<string> }[]
+  for (const s of subjects) put(serverOf(user).boxes.get('INBOX'), letter(s))
+  const acc = await pc.mail.add({ email: user, displayName: 'Alex', provider: 'imap', imapHost: 'x', imapPort: 993, imapTls: 'tls', smtpHost: 'x', smtpPort: 465, smtpTls: 'tls', username: user }, 'pw')
+  await settle(() => pc.mail.accounts()[0]?.state === 'online' && pc.mail.folderByRole(acc.id, 'trash'), 'the account comes online')
+  const inbox = () => pc.mail.list({ accountId: acc.id, role: 'inbox' }) as any[]
+  await settle(() => inbox().length === subjects.length, 'the inbox is read')
+  return { ...pc, acc, user, box, inbox, server: serverOf(user) }
+}
+const draft = (accountId: string, more = {}) => ({ accountId, to: 'nikos@north.gr', cc: '', bcc: '', subject: 'Call sheet', html: '<p>Hi</p>', text: 'Hi', attachments: [], ...more })
+const now = (mail: any) => { mail.setSetting('undoSendSeconds', 0) }
+
+test('delete: off the list at once, in the Trash on the server, and it stays gone', async () => {
+  const c = await withAccount('One', 'Two')
+  const one = c.inbox().find((r) => r.subject === 'One')
+  await c.mail.act([one.id], 'trash', undefined, true)
+  assert.deepEqual(c.inbox().map((r) => r.subject), ['Two'])
+  await settle(() => c.box('Trash').length === 1, 'the server has it in the Trash')
+  assert.equal(c.box('INBOX').length, 1)
+  await c.mail.syncFolder(c.acc.id, c.mail.folderByRole(c.acc.id, 'inbox').id, false)
+  assert.deepEqual(c.inbox().map((r) => r.subject), ['Two'])
+})
+
+test('undo brings a deleted mail back and the server never hears of it', async () => {
+  const c = await withAccount('One')
+  const token = await c.mail.act([c.inbox()[0].id], 'trash')
+  assert.equal(c.inbox().length, 0)
+  assert.ok(c.mail.undo(token))
+  assert.equal(c.inbox().length, 1)
+  assert.equal(c.box('INBOX').length, 1)
+})
+
+test('a server that refuses a delete: the mail comes back and the window is told', async () => {
+  const c = await withAccount('One')
+  c.server.refuse = true
+  await c.mail.act([c.inbox()[0].id], 'trash', undefined, true)
+  await settle(() => c.events.some((e) => e.type === 'opFailed'), 'the window is told')
+  assert.equal(c.inbox().length, 1)
+})
+
+test('read and star reach the server', async () => {
+  const c = await withAccount('One')
+  await c.mail.act([c.inbox()[0].id], 'seen')
+  await c.mail.act([c.inbox()[0].id], 'flag')
+  await settle(() => c.box('INBOX')[0].flags.has('\\Flagged') && c.box('INBOX')[0].flags.has('\\Seen'), 'the flags are on the server')
+})
+
+test('send: it goes with its file, the Bcc people get it, nobody sees them, a copy is in Sent', async () => {
+  const c = await withAccount(); now(c.mail)
+  const file = path.join(c.dir!, 'plan.txt'); fs.writeFileSync(file, 'the plan')
+  const before = post().sent.length
+  c.mail.send(draft(c.acc.id, { bcc: 'secret@north.gr', attachments: [file] }))
+  await settle(() => post().sent.length === before + 1 && c.box('Sent').length === 1, 'it was sent')
+  const m = post().sent.at(-1)!
+  assert.deepEqual(m.envelope.to.sort(), ['nikos@north.gr', 'secret@north.gr'])
+  assert.ok(!/secret@/i.test(m.raw) && /plan\.txt/.test(m.raw))
+  assert.equal(c.mail.outbox().length, 0)
+})
+
+test('a file that is gone stops the mail when Send is pressed', async () => {
+  const c = await withAccount(); now(c.mail)
+  assert.throws(() => c.mail.send(draft(c.acc.id, { attachments: [path.join(c.dir!, 'gone.pdf')] })), /files-missing\|gone\.pdf/)
+  assert.equal(c.mail.outbox().length, 0)
+})
+
+test('a file that goes before a scheduled mail leaves: it is held, named, and can be opened again', async () => {
+  const c = await withAccount()
+  const file = path.join(c.dir!, 'contract.pdf'); fs.writeFileSync(file, 'x')
+  const before = post().sent.length
+  const id = c.mail.send(draft(c.acc.id, { attachments: [file] }), { at: Date.now() + 60e3 })
+  fs.rmSync(file)
+  c.mail.retrySend(id)
+  await settle(() => c.mail.outbox()[0]?.status === 'failed', 'it is held')
+  assert.equal(c.mail.outbox()[0].error, 'files-missing|contract.pdf')
+  assert.equal(post().sent.length, before)
+  assert.equal(c.mail.cancelSend(id).subject, 'Call sheet')
+})
+
+test('a dead line: the mail waits and goes once, later', async () => {
+  const c = await withAccount(); now(c.mail)
+  const before = post().sent.length
+  post().fail = 'connect ETIMEDOUT'
+  const id = c.mail.send(draft(c.acc.id))
+  await settle(() => c.mail.outbox()[0]?.error === 'network' && c.mail.outbox()[0]?.status === 'queued', 'it waits')
+  post().fail = null
+  c.mail.retrySend(id)
+  await settle(() => post().sent.length === before + 1 && !c.mail.outbox().length, 'it goes')
+})
+
+test('a draft closed and opened again keeps its Bcc and its file', async () => {
+  const c = await withAccount()
+  const file = path.join(c.dir!, 'plan.txt'); fs.writeFileSync(file, 'the plan')
+  c.mail.saveDraft(draft(c.acc.id, { bcc: 'secret@north.gr', attachments: [file] }), true)
+  await settle(() => c.box('Drafts').length === 1 && c.mail.list({ accountId: c.acc.id, role: 'drafts' }).length === 1, 'it is in Drafts')
+  const d = await c.mail.draftFromMessage(c.mail.list({ accountId: c.acc.id, role: 'drafts' })[0].id)
+  assert.equal(d.bcc, 'secret@north.gr')
+  assert.deepEqual(d.attachments.map((p: string) => path.basename(p)), ['plan.txt'])
+})
+
+// ---------- two computers, one Roar Account ----------
+const carry = (from: any, to: any) => to.mail.syncImport(JSON.parse(JSON.stringify(from.mail.syncBundle())))
+const wait = () => new Promise((r) => setTimeout(r, 3))
+const rule = { id: '', name: 'Invoices', enabled: true, match: 'all', conditions: [{ field: 'subject', value: 'invoice' }], actions: [{ kind: 'read' }] }
+
+test('a rule, a signature and a template deleted on one computer do not come back from the other', async () => {
+  const a = computer(), b = computer()
+  const r = a.mail.saveRule(rule), s = a.mail.saveSignature({ id: '', name: 'S', html: 'x' }), t = a.mail.saveTemplate({ id: '', name: 'T', subject: '', html: 'x' })
+  carry(a, b)
+  assert.deepEqual([b.mail.rules().length, b.mail.signatures().length, b.mail.templates().length], [1, 1, 1])
+  await wait()
+  a.mail.deleteRule(r.id); a.mail.deleteSignature(s.id); a.mail.deleteTemplate(t.id)
+  carry(b, a) // the other computer's older copy comes in first
+  assert.deepEqual([a.mail.rules().length, a.mail.signatures().length, a.mail.templates().length], [0, 0, 0])
+  carry(a, b)
+  assert.deepEqual([b.mail.rules().length, b.mail.signatures().length, b.mail.templates().length], [0, 0, 0])
+})
+
+test('an unblock travels, and so does a block made after it', async () => {
+  const a = computer(), b = computer()
+  a.mail.blockSender('spam@deals.com', true); a.mail.blockDomain('junk-deals.com', true)
+  carry(a, b)
+  assert.ok(b.mail.blockedSenders().includes('spam@deals.com'))
+  await wait()
+  b.mail.unblock({ kind: 'email', value: 'spam@deals.com' }); b.mail.unblock({ kind: 'domain', value: 'junk-deals.com' })
+  carry(a, b); carry(b, a)
+  assert.deepEqual([a.mail.blockList().length, b.mail.blockList().length], [0, 0])
+  await wait()
+  a.mail.blockSender('spam@deals.com', true)
+  carry(b, a); carry(a, b)
+  assert.ok(a.mail.blockedSenders().length === 1 && b.mail.blockedSenders().length === 1)
+})
+
+test('a copy from an older RoarMail, with no marks, does not bring back what was deleted here', async () => {
+  const a = computer(), b = computer()
+  const r = a.mail.saveRule(rule)
+  carry(a, b)
+  a.mail.deleteRule(r.id)
+  const old = JSON.parse(JSON.stringify(b.mail.syncBundle())); delete old.tables.marks
+  a.mail.syncImport(old)
+  assert.equal(a.mail.rules().length, 0)
+})

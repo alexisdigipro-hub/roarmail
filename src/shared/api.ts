@@ -311,6 +311,8 @@ export interface Settings {
   glass: boolean
   /** reading text size, 0 to 4 */
   textSize: number
+  /** at night plain mail is read light on dark (22 Dec 2026); designed mail stays as its sender made it */
+  darkRead: boolean
   /** power saving: no blur, no animation */
   lite: boolean
 

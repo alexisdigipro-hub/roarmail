@@ -14,6 +14,21 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.15',
+    date: '2026-12-22',
+    sections: [
+      { where: 'all', items: [
+        { en: 'At night plain mail is read light on dark. The small sun on its corner shows it as it was sent. Settings > Fonts turns it off.', el: 'Τη νύχτα τα απλά mail διαβάζονται με ανοιχτά γράμματα σε σκούρο φόντο. Ο μικρός ήλιος στη γωνία δείχνει το mail όπως το έστειλαν. Κλείνει από Ρυθμίσεις > Γραμματοσειρές.' },
+        { en: 'A mail never leaves without a file you gave it: if the file was moved or deleted, it stops and tells you which one.', el: 'Κανένα mail δεν φεύγει χωρίς το αρχείο που του έβαλες: αν το αρχείο μετακινήθηκε ή σβήστηκε, σταματάει και σου λέει ποιο.' },
+        { en: 'Drafts keep their Bcc.', el: 'Τα πρόχειρα κρατούν το Bcc τους.' },
+        { en: 'What you delete or unblock on one computer (rules, signatures, templates, senders) stays deleted on the other too.', el: 'Ό,τι σβήνεις ή ξεμπλοκάρεις στον έναν υπολογιστή (κανόνες, υπογραφές, πρότυπα, αποστολείς) μένει σβησμένο και στον άλλο.' },
+        { en: 'The keys (E, R, S and the rest) work with a Greek keyboard too, and after a click inside a mail.', el: 'Τα πλήκτρα (E, R, S και τα υπόλοιπα) δουλεύουν και με ελληνικό πληκτρολόγιο, και αφού κάνεις κλικ μέσα στο mail.' },
+        { en: 'The mail\'s head stays on one line in any window. In a narrow one the less used buttons are under the three dots.', el: 'Η κεφαλή του mail μένει σε μία γραμμή σε κάθε παράθυρο. Στο στενό, τα κουμπιά που χρησιμοποιείς λιγότερο είναι στις τρεις τελείες.' },
+        { en: 'The quick buttons over a mail in the list are solid.', el: 'Τα γρήγορα κουμπιά πάνω από ένα mail της λίστας είναι συμπαγή.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.14',
     date: '2026-12-12',
     sections: [

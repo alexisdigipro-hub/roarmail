@@ -19,6 +19,7 @@ import { fold, now, uuid } from './store'
 import { seal, open } from './vault'
 import { OAUTH_PREFIX, refresh as msRefresh, signIn as msSignIn } from './microsoft'
 import { cleanRule, plan } from './rules'
+import { applyMarks, mark, marks, takeMarks, type MarkKind } from './marks'
 import { fieldLike, readSignature, type CardFields } from './contacts'
 import { attendeeFor, buildReply, readInvite } from './ics'
 import { PERSONAL, baseDomain, blockNameKey, blockableDomain, blockableName, claimedBrand, emailDomain, shield } from './shield'
@@ -70,7 +71,7 @@ const SETTINGS: Settings = {
   language: 'auto', unifiedInbox: true, linksInBackground: false, dockMode: 'both', notifyReply: true, markRead: 'open',
   accountColours: true, accountBadges: true, inboxCounter: 'unread', folderCounter: 'unread',
   privacyMode: false, searchConversations: false, exactSearch: false, onlineSearch: false, detectLinks: true,
-  autoUpdate: true, senderPictures: true, previewLines: 2, listSubject: true, glassAvatars: false, listAvatars: true, threadOrder: 'oldest',
+  autoUpdate: true, darkRead: true, senderPictures: true, previewLines: 2, listSubject: true, glassAvatars: false, listAvatars: true, threadOrder: 'oldest',
   unifiedShown: 'inbox,snoozed,waiting,flagged,drafts,sent,archive,all,spam,trash', unifiedOrder: '',
   accountOrder: '', promosApart: true, learnQuiet: true, junkDanger: true, shareBlocks: true,
   syncSetup: true, aiProvider: 'roar', aiClaudeModel: '', aiOpenaiModel: '', waitingOn: false, aiConsent: false,
@@ -223,6 +224,7 @@ const goodDate = (...tries: unknown[]) => { for (const x of tries) { const d = x
 const BUSY = /too many|maximum number of connections|connection limit|connections from|UNAVAILABLE|try again later|temporar|throttl|rate limit/i
 function friendly(e: any): string {
   const m = String(e?.responseText || e?.response || e?.message || e)
+  if (m.startsWith('files-missing|')) return m.slice(0, 300)
   // a server at its limit of connections also answers NO to the login, and "not authorized" / "unauthenticated mail"
   // are not a wrong password (1 Dec 2026): busy is read first, and auth only from words that mean the password
   if (BUSY.test(m)) return 'busy'
@@ -446,10 +448,13 @@ export class MailService {
     this.accountRow(accountId)
     if (this.db.prepare('select 1 from identities where account_id = ? and lower(email) = ?').get(accountId, e)) return
     this.db.prepare('insert into identities (id, account_id, email, name, is_default) values (?,?,?,?,0)').run(uuid(), accountId, e, String(name || '').trim())
+    mark(this.db, 'alias', `${String(this.accountRow(accountId).email).toLowerCase()}|${e}`, false)
     this.emit({ type: 'accounts' })
   }
 
   removeAlias(id: string) {
+    const r = this.db.prepare('select i.email alias, a.email acc from identities i join accounts a on a.id = i.account_id where i.id = ? and i.is_default = 0').get(id) as Row | undefined
+    if (r) mark(this.db, 'alias', `${String(r.acc).toLowerCase()}|${String(r.alias).toLowerCase()}`, true)
     this.db.prepare('delete from identities where id = ? and is_default = 0').run(id)
     this.emit({ type: 'accounts' })
   }
@@ -491,6 +496,8 @@ export class MailService {
       .map((c) => ({ email: c.email, name: c.name ?? null, vip: c.vip ? 1 : 0, blocked: c.blocked ? 1 : 0, images_allowed: c.images_allowed ? 1 : 0,
         title: c.title ?? null, company: c.company ?? null, phone: c.phone ?? null, website: c.website ?? null, notes: c.notes || '', groups: c.groups || '', use_count: c.use_count || 0 }))
     T.block_rules = (this.db.prepare('select kind, value, label from block_rules order by kind, value').all() as Row[])
+    // what was deleted, unblocked or put back, and when (marks.ts): a deletion travels too
+    T.marks = marks(this.db) as unknown as Row[]
     // when each setting was last changed (4 Nov 2026): the other computer takes a setting only when this one is newer
     T.settings_at = [{ at: this.settingsAt() }]
     return { ...b, at: 0 }
@@ -523,11 +530,15 @@ export class MailService {
     for (const x of T.settings) mine[String(x.key)] = Math.max(mine[String(x.key)] || 0, theirs[String(x.key)] || 0)
     this.setLocalValue('settingsAt', JSON.stringify(mine))
     delete T.settings_at
+    takeMarks(this.db, T.marks)
+    delete T.marks
     const before = new Set((this.db.prepare('select lower(email) e from accounts').all() as Row[]).map((r) => r.e as string))
     this.importSetup({ ...b, tables: T }, false)
     const ins = this.db.prepare(`insert into block_rules (kind, value, label, created) values (?, ?, ?, ?) on conflict(kind, value) do nothing`)
     for (const r of T.block_rules || []) if ((r.kind === 'name' || r.kind === 'domain' || r.kind === 'brand') && r.value) ins.run(r.kind, r.value, r.label ?? null, now())
+    applyMarks(this.db)
     this.communitySet = null
+    this.emit({ type: 'accounts' })
     return (T.accounts || []).filter((a) => !before.has(String(a.email || '').toLowerCase())).length
   }
 
@@ -541,6 +552,12 @@ export class MailService {
   /** puts a bundle from exportSetup back; an account that is already here (same address) is updated, not doubled */
   importSetup(b: SetupBundle, restartAll = true): { accounts: number; signatures: number; templates: number; rules: number } {
     if (b?.format !== 'roarmail-setup' || !b.tables) throw new Error('not-a-setup')
+    // a setup file opened by hand brings back what is in it, even what was deleted here since
+    if (restartAll) {
+      const back = (kind: MarkKind, ids: unknown[]) => { for (const id of ids) mark(this.db, kind, String(id || ''), false) }
+      back('rule', (b.tables.rules || []).map((x) => x.id)); back('signature', (b.tables.signatures || []).map((x) => x.id)); back('template', (b.tables.templates || []).map((x) => x.id))
+      back('email', (b.tables.contacts || []).filter((x) => x.blocked).map((x) => String(x.email).toLowerCase()))
+    }
     const cols = (t: string) => new Set((this.db.prepare(`pragma table_info(${t})`).all() as Row[]).map((c) => c.name as string))
     const put = (t: string, r: Row, verb = 'insert or replace') => {
       const have = cols(t), keys = Object.keys(r).filter((k) => have.has(k))
@@ -2041,17 +2058,21 @@ export class MailService {
     if (!e) return false
     const stored = (this.db.prepare('select name from contacts where email = ?').get(e) as Row | undefined)?.name as string | undefined
     this.db.prepare(`insert into contacts (email, blocked) values (?, ?) on conflict(email) do update set blocked = excluded.blocked`).run(e, blocked ? 1 : 0)
+    mark(this.db, 'email', e, !blocked)
     const who = String(name || stored || '').trim()
     let byName = false
     if (blocked && blockableName(who) && !this.isKnown(e)) {
       this.db.prepare(`insert into block_rules (kind, value, label, created) values ('name', ?, ?, ?) on conflict(kind, value) do nothing`).run(blockNameKey(who), who, now())
+      mark(this.db, 'name', blockNameKey(who), false)
       byName = true
     }
+    if (!blocked && who) mark(this.db, 'name', blockNameKey(who), true)
     if (!blocked && who) this.db.prepare(`delete from block_rules where kind = 'name' and value = ?`).run(blockNameKey(who))
     // the brand a fake pretended to be (4 Nov 2026): kept too, so the next fake of it from a new address is caught
     if (blocked && !this.isKnown(e)) {
       const m = this.db.prepare('select from_name, subject from messages where from_email = ? order by date desc limit 1').get(e) as Row | undefined
       const b = claimedBrand(who || m?.from_name || '', m?.subject || '', emailDomain(e), true)
+      if (b) mark(this.db, 'brand', b, false)
       if (b) this.db.prepare(`insert into block_rules (kind, value, label, created) values ('brand', ?, ?, ?) on conflict(kind, value) do nothing`).run(b, b, now())
     }
     if (blocked) this.sweepBlocked().catch(() => {})
@@ -2066,6 +2087,7 @@ export class MailService {
   blockDomain(domain: string, on: boolean): boolean {
     const d = String(domain || '').toLowerCase().trim().replace(/^@/, '')
     if (on && !blockableDomain(d)) return false
+    mark(this.db, 'domain', d, !on)
     if (on) this.db.prepare(`insert into block_rules (kind, value, label, created) values ('domain', ?, ?, ?) on conflict(kind, value) do nothing`).run(d, d, now())
     else this.db.prepare(`delete from block_rules where kind = 'domain' and value = ?`).run(d)
     if (on) this.sweepBlocked().catch(() => {})
@@ -2085,6 +2107,7 @@ export class MailService {
   unblock(item: { kind: string; value: string }) {
     if (item.kind === 'email') this.db.prepare('update contacts set blocked = 0 where email = ?').run(String(item.value).toLowerCase())
     else this.db.prepare('delete from block_rules where kind = ? and value = ?').run(item.kind, item.value)
+    if (['email', 'domain', 'name', 'brand'].includes(item.kind)) mark(this.db, item.kind as MarkKind, item.kind === 'email' ? String(item.value).toLowerCase() : String(item.value), true)
     if (['email', 'domain', 'name'].includes(item.kind)) this.shareBlocks([item], false).catch(() => {})
   }
 
@@ -2880,7 +2903,11 @@ export class MailService {
     // only and showed nowhere)
     const folder = this.folderByRole(d.accountId, 'drafts') || await this.ensureDrafts(d.accountId).catch(() => undefined)
     if (!folder) { this.db.prepare('update drafts set push = 0 where id = ?').run(r.id); return }
-    const raw = await this.compose(d, `<${uuid()}@${this.accountRow(d.accountId).email.split('@')[1] || 'roarmail.local'}>`).compile().build()
+    // a draft keeps its Bcc (22 Dec 2026: the mail library leaves it out of what it writes, as a sent mail must, so a draft
+    // closed and opened again had lost its hidden recipients)
+    const node = this.compose(d, `<${uuid()}@${this.accountRow(d.accountId).email.split('@')[1] || 'roarmail.local'}>`).compile() as any
+    node.keepBcc = true
+    const raw = await node.build() as Buffer
     await this.run(d.accountId, (c) => c.append(folder.path, raw, ['\\Draft', '\\Seen']))
     this.db.prepare('delete from drafts where id = ?').run(r.id)
     if (d.replacesMessageId) this.dropServerMessage(d.replacesMessageId)
@@ -2951,7 +2978,15 @@ export class MailService {
     })
   }
 
+  /** the files of a mail that are not where they were any more (moved, deleted, a disk unplugged) */
+  private missingFiles(d: Draft): string[] {
+    return (d.attachments || []).filter((p) => !fs.existsSync(p)).map((p) => path.basename(p))
+  }
+
   send(d: Draft, opts: { at?: number; remindDays?: number } = {}): string {
+    // a mail never goes without a file it was given (22 Dec 2026: a missing one was left out with no word)
+    const lost = this.missingFiles(d)
+    if (lost.length) throw new Error(`files-missing|${lost.join(', ')}`)
     const id = d.id || uuid()
     this.draftRow(d, id, 0)
     const outId = uuid()
@@ -2998,6 +3033,8 @@ export class MailService {
     try {
       if (!dr) throw new Error('draft missing')
       const d = this.draftOf(dr)
+      const lost = this.missingFiles(d)
+      if (lost.length) throw new Error(`files-missing|${lost.join(', ')}`)
       const r = this.accountRow(d.accountId)
       const domain = r.email.split('@')[1] || 'roarmail.local'
       // the same Message-ID on every try of this mail (it is made from the outbox row), so if a first try did reach
@@ -3056,6 +3093,7 @@ export class MailService {
       } else {
         this.db.prepare(`update outbox set status = 'failed', last_error = ? where id = ?`).run(code, o.id)
       }
+      if (code.startsWith('files-missing|')) this.alert('RoarMail', `📎 ${code.slice(14)} · ${dr?.subject || ''}`)
       this.emit({ type: 'outbox' })
     } finally {
       this.sending.delete(o.id)
@@ -3186,7 +3224,7 @@ export class MailService {
     return { ...r, id, name }
   }
 
-  deleteRule(id: string) { this.db.prepare('delete from rules where id = ?').run(id) }
+  deleteRule(id: string) { mark(this.db, 'rule', id, true); this.db.prepare('delete from rules where id = ?').run(id) }
 
   orderRules(ids: string[]) {
     const set = this.db.prepare('update rules set sort = ? where id = ?')
@@ -3251,7 +3289,7 @@ export class MailService {
     return v
   }
 
-  deleteTemplate(id: string) { this.db.prepare('delete from templates where id = ?').run(id) }
+  deleteTemplate(id: string) { mark(this.db, 'template', id, true); this.db.prepare('delete from templates where id = ?').run(id) }
 
   // ---------- signatures and settings ----------
 
@@ -3268,6 +3306,7 @@ export class MailService {
   }
 
   deleteSignature(id: string) {
+    mark(this.db, 'signature', id, true)
     this.db.prepare('delete from signatures where id = ?').run(id)
     this.emit({ type: 'accounts' })
   }
