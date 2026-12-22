@@ -50,6 +50,9 @@ const SORTS: [ListSort, Key][] = [['date', 'so_date'], ['sender', 'so_sender'], 
 const dayKey = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const clean = (e: any) => String(e?.message || e).replace(/^.*Error:\s*/, '')
 
+/** why a mail in the Outbox did not go, in words */
+const sendError = (e = '') => e.startsWith('files-missing|') ? `${t.filesMissing} ${e.slice(14)}` : (t as Record<string, string>)[`err_${e}`] || e
+
 interface Toast { text: string; undo?: () => void; ms?: number }
 
 export default function App() {
@@ -761,15 +764,19 @@ export default function App() {
         if (e.key === 'Escape' && el === searchRef.current) { closeSearch(); searchRef.current?.blur() }
         return
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'a' && !el.closest?.('.read')) { e.preventDefault(); setSelected(list.map(keyOf)); return }
+      // the letter of the key, whatever language the keyboard is in (22 Dec 2026: with Greek on, E, R, S… did nothing).
+      // A Latin layout (AZERTY too) keeps its own letters.
+      const letter = /^Key[A-Z]$/.test(e.code) && !/^[a-z]$/i.test(e.key)
+      const key = letter ? e.code.slice(3).toLowerCase() : /^[A-Z]$/.test(e.key) && !e.shiftKey ? e.key.toLowerCase() : e.key
+      if ((e.metaKey || e.ctrlKey) && key === 'a' && !el.closest?.('.read')) { e.preventDefault(); setSelected(list.map(keyOf)); return }
       // ⌘Z undo, ⇧⌘Z (or ⌘Y) redo, for what was done to mail; in a field the keys keep their own meaning (returned above)
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (key === 'z' || key === 'Z' || key === 'y')) {
         e.preventDefault()
-        if (e.shiftKey || e.key === 'y') doRedo(); else doUndo()
+        if (e.shiftKey || key === 'y') doRedo(); else doUndo()
         return
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return
-      const k = e.key
+      const k = letter && e.shiftKey ? key.toUpperCase() : key
       // Shift + arrows: the selection grows or shrinks from where it started, one row at a time
       if (e.shiftKey && (k === 'ArrowDown' || k === 'ArrowUp') && list.length) {
         e.preventDefault()
@@ -1134,7 +1141,7 @@ export default function App() {
          </>)}
           {failed.map((o) => (
             <div key={o.id} className="outbox-bar failed">
-              <span className="grow ellipsis"><b>{t.sendFailed}:</b> {o.subject || t.noSubject} ({o.error})</span>
+              <span className="grow ellipsis"><b>{t.sendFailed}:</b> {o.subject || t.noSubject} ({sendError(o.error)})</span>
               <button className="pill small" onClick={() => api.retrySend(o.id)}>{t.retry}</button>
               <button className="pill small ghost" onClick={async () => { const d = await api.cancelSend(o.id); if (d) setCompose({ kind: 'draft', draft: d }) }}>{t.edit}</button>
             </div>

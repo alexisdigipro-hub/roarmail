@@ -866,6 +866,7 @@ function Fonts({ s, set }: { s: Settings; set: Set }) {
           </select>
         </Line>
         {!local && !noLocal && <Line label={<span className="muted">{t.f_computerHint}</span>}><button className="pill small" onClick={loadLocal}>{t.f_showComputer}</button></Line>}
+        <Toggle label={t.darkRead} hint={t.darkReadHint} on={s.darkRead} set={(v) => set('darkRead', v)} />
         <Toggle label={t.f_plainMono} on={s.plainMono} set={(v) => set('plainMono', v)} />
       </Group>
       <Group title={t.sec_quotes}>

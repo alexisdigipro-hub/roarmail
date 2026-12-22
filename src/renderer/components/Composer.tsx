@@ -506,7 +506,8 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
       const id = await window.roarmail.send({ ...draft(), attachments: left }, { at, remindDays: remindDays || undefined })
       leave(() => onSent(id, at))
     } catch (e: any) {
-      setError(roarError(e))
+      const lost = String(e?.message || e).match(/files-missing\|(.*)$/)
+      setError(lost ? `${t.filesMissing} ${lost[1]}` : roarError(e))
       setBusy(false)
       sending.current = false
     }

@@ -155,11 +155,15 @@ export class RoarAccount {
       const first = !pulled
       let added = 0, skipPush = false
       if (remote && remote.updated_at !== pulled && remote.device !== install && remote.data?.format === 'roarmail-setup') {
+        // changed here since the last time (a rule deleted a moment ago) while a copy came from the other computer: once the
+        // two are joined, the result goes up as well
+        const mine = !this.lastPrint || printOf(this.mail.syncBundle()) !== this.lastPrint
         added = this.mail.syncImport(remote.data as SetupBundle)
         this.mail.settingsChanged()
         this.setLocal('syncPulled', remote.updated_at)
-        // what just came in is the new starting point: it does not go back up (two computers would answer each other)
-        if (!first) { this.lastPrint = printOf(this.mail.syncBundle()); skipPush = true }
+        // what just came in is the new starting point: it does not go back up (two computers would answer each other),
+        // unless something had changed here too
+        if (!first && !mine) { this.lastPrint = printOf(this.mail.syncBundle()); skipPush = true }
       }
       // 2. what changed here goes up (and once every time RoarMail starts)
       const bundle = this.mail.syncBundle()

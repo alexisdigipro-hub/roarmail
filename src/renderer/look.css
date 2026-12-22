@@ -2052,3 +2052,38 @@ html:root .read .folded b { font-size: 14.5px; }
 html:root .list > .list-head { position: relative; z-index: 40; }
 html:root .list-head .pop { background-color: #fff !important; }
 html:root[data-mode='dark'] .list-head .pop { background-color: #24272d !important; }
+
+/* 1.0.15 (Alex, 22 Dec 2026) ------------------------------------------------------------------------------------- */
+/* the mail's head always on one line, as tall as the search card, in any window: the capsule never scrolls or loses its
+   first buttons. As the head narrows, first Print and PDF, then the other less used ones go under the ⋯ (Viewer.tsx
+   moreMenu shows whatever is hidden here), and the date takes its short form */
+html:root .read .card > .head { container: head / inline-size; flex-wrap: nowrap !important; }
+html:root .read .card > .head .who { flex: 1 1 0 !important; min-width: 0 !important; }
+html:root .read .card > .head .head-rt { flex: none; width: auto !important; margin-left: 0 !important; flex-wrap: nowrap; }
+html:root .read .card > .head .card-tools { flex: none; overflow: visible; }
+html:root .read .card > .head .card-tools .tool.small { flex: none; }
+html:root .read .card > .head .who-line > *:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html:root .read .card > .head .who-line .addr-name { display: block; overflow: hidden; text-overflow: ellipsis; }
+html:root .read .card > .head .who-line .head-sub { flex: 1 1000 0; }
+html:root .read .card > .head .hw-short { display: none; }
+@container head (max-width: 900px) { html:root .read .card > .head .card-tools > :is([data-k='print'], [data-k='pdf'], [data-k='sep3']) { display: none; } }
+@container head (max-width: 700px) {
+  html:root .read .card > .head .card-tools > :is([data-k='move'], [data-k='snooze'], [data-k='unread'], [data-k='block'], .cap-sep) { display: none; }
+  html:root .read .card > .head .hw-full { display: none; }
+  html:root .read .card > .head .hw-short { display: inline; }
+}
+@container head (max-width: 440px) { html:root .read .card > .head .head-when { display: none; } }
+/* narrower still: room for the sender's name first, so Archive and the star go under the ⋯ too */
+@container head (max-width: 380px) { html:root .read .card > .head .card-tools > :is([data-k='archive'], [data-k='flag']) { display: none; } }
+
+/* what floats over mail or words is solid: nothing reads through it (the row's quick buttons, suggestions, cards) */
+html:root :is(.msg .quick, .suggest, .attach-menu, .hover-card, .pop) { background-color: #fff !important; }
+html:root[data-mode='dark'] :is(.msg .quick, .suggest, .attach-menu, .hover-card, .pop) { background-color: #2b2f37 !important; }
+
+/* plain mail read light on dark at night (darkMail.ts), and the button on its corner that shows it as it was sent */
+html:root iframe.body.night { background: #24282f; }
+.body-mode { position: absolute; top: -12px; right: 16px; z-index: 3; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--edge-2);
+  background: #2b2f37; color: var(--muted); cursor: pointer; transition: color .15s, transform .2s; }
+.body-mode:hover { color: var(--text); transform: scale(1.08); }
+/* the ⋯ holds buttons now in a narrow window: as clear as the ones beside it */
+html:root .read .card > .head .card-tools [data-k='more'] svg { stroke-width: 3; opacity: 1; }

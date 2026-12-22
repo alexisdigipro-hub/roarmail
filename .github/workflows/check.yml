@@ -16,7 +16,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run build
       - run: npx tsc -p tsconfig.json
-      # the plain parts (rules, calendar invitations, templates): node's own test runner, no packages needed
+      # the plain parts (rules, calendar invitations, templates) and the mail engine against a mail server in memory: node's own test runner
       - run: npm test
       # the screens must open (0.18.2-0.18.7 opened blank): run them as the web demo in Chrome and look for the list
       - name: Screens open
@@ -25,6 +25,12 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
           google-chrome --headless=new --no-sandbox --disable-gpu --virtual-time-budget=8000 --dump-dom http://localhost:4173/ > dom.html
           grep -q 'class="rows' dom.html && grep -q 'class="rail-tools' dom.html || { echo "The screens did not open:"; head -c 3000 dom.html; exit 1; }
+      # the widths people have, day and night: the mail's head and its buttons, the keys, dark reading (scripts/screens.mjs)
+      - name: Screens in order
+        run: |
+          npx vite preview --port 4174 --strictPort &
+          for i in $(seq 1 30); do curl -sf http://localhost:4174/ >/dev/null && break; sleep 1; done
+          CHROME=$(which google-chrome) node scripts/screens.mjs http://localhost:4174/
       - uses: actions/upload-artifact@v4
         with:
           retention-days: 1

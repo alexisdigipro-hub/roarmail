@@ -2,7 +2,7 @@
 // folded to one line. HTML mail is cleaned (no scripts, forms or frames) and shown in a sandboxed frame;
 // images from the web stay hidden until asked for, so senders cannot track opening.
 import { useEscape } from '../escape'
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import DOMPurify from 'dompurify'
 import type { Account, Address, Invite, InviteAnswer, MessageFull, MessageRow, SecurityWarning, Settings } from '../../shared/api'
 import { checkLink, isTracker, stripTracking, type LinkWarning } from '../privacy'
@@ -11,6 +11,7 @@ import { fullDate, lang, size, t, when, type Key } from '../i18n'
 import { Icon } from './Icon'
 import { FOLD_CSS, FWD_CSS, foldForwardHeads, foldQuotes, isForward, wireFold, wireForwards } from '../quoteFold'
 import { useReorder } from '../reorder'
+import { NIGHT_CSS, isPlain, nightCss, toNight } from '../darkMail'
 import { SenderHover } from './Contacts'
 
 export type ComposeKind = 'reply' | 'replyAll' | 'forward'
@@ -176,10 +177,26 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
     else if (pick === 'all') onAllMail?.(email)
     else if (pick === 'block') { await window.roarmail.blockSender(email, !known?.blocked, a.name || undefined); toast(known?.blocked ? `${t.unblock}: ${email}` : t.blockedNote) }
   }
+  const toggleBlock = () => {
+    if (!blocked && !confirm(`${t.blockQ}\n\n${m.fromEmail}`)) return
+    // the address and the name from any address; the message goes to Junk (2 Nov 2026), unblocking takes both off
+    window.roarmail.blockSender(m.fromEmail, !blocked, m.fromName || undefined)
+      .then(() => { if (!blocked) window.roarmail.act([m.id], 'junk').catch(() => {}) }).catch(() => {})
+    setBlocked(!blocked); setNote(blocked ? '' : t.blockedNote)
+  }
   // the message's ⋯ and right-click on its head: one native menu in groups (Alex, 29 Oct: tidy the menus)
   const moreMenu = async (e: ReactMouseEvent) => {
     e.preventDefault(); e.stopPropagation()
+    // in a narrow window the capsule keeps what is used most and the rest is here (22 Dec 2026; look.css, @container head)
+    const bar = (e.currentTarget as HTMLElement).closest('.head')?.querySelector('.card-tools')
+    const away = (k: string) => { const b = bar?.querySelector<HTMLElement>(`[data-k="${k}"]`); return !!b && !b.offsetWidth }
+    const folded = [
+      { id: 'archive', label: t.archiveIt, icon: 'archive' }, { id: 'flag', label: flagged ? t.unflag : t.flag, icon: 'star' },
+      { id: 'move', label: t.moveTo, icon: 'folder' }, { id: 'snooze', label: t.snoozeIt, icon: 'clock' }, { id: 'unseen', label: t.markUnread, icon: 'unread' },
+      { id: 'block', label: blocked ? t.unblockSender : t.blockSender, icon: 'block' }, { id: 'print', label: t.mm_print, icon: 'print' }, { id: 'pdf', label: t.mm_pdf, icon: 'download' },
+    ].filter((x) => away(x.id === 'unseen' ? 'unread' : x.id))
     const id = await window.roarmail.popMenu([
+      ...folded, ...(folded.length ? [null] : []),
       { id: 'card', label: `${t.ct_card} · ${m.fromName || m.fromEmail}`, icon: 'person' },
       { id: 'all', label: t.ct_allMail, icon: 'target' },
       { id: 'rule', label: t.ru_fromSender, icon: 'funnel' },
@@ -187,6 +204,9 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
       { id: 'eml', label: t.mm_eml, icon: 'download' },
     ])
     if (id === 'reply' || id === 'replyAll' || id === 'forward') onCompose(id, m)
+    else if (id === 'move' || id === 'snooze' || id === 'unseen' || id === 'archive') onThread?.(id)
+    else if (id === 'flag') onThread?.(flagged ? 'unflag' : 'flag')
+    else if (id === 'block') toggleBlock()
     else if (id === 'card') onContact?.(m.fromEmail)
     else if (id === 'all') onAllMail?.(m.fromEmail)
     else if (id === 'rule' || id === 'print' || id === 'pdf' || id === 'eml') pick(id)
@@ -251,14 +271,14 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
       <header className="head" onClick={onFold} style={{ cursor: onFold ? 'pointer' : undefined }} onContextMenu={(e) => moreMenu(e)}>
         {/* no sender picture in a message (Alex, 12 Dec 2026): the name alone, a little larger */}
         <div className="who">
-          <div className="who-line"><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover>
+          <div className="who-line" title={`${m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail}\n${t.to}: ${people(m.to)}${m.cc.length ? `\n${t.cc}: ${people(m.cc)}` : ''}`}><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover>
             {/* the addresses on the name's line (Alex, 12 Dec 2026), the date over at the right */}
             <span className="head-sub">{m.fromName && <button type="button" className="addr" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromEmail}</button>}
               <span className="head-to"><Icon name="forward" size={11} /> {chips(m.to)}{m.cc.length > 0 && <> · {t.cc}: {chips(m.cc)}</>}</span></span>
           </div>
         </div>
         <div className="head-rt">
-        <span className="head-when" onClick={(e) => e.stopPropagation()}><button type="button" className="addr" title={t.dm_title} onClick={(e) => dateMenu(e)} onContextMenu={(e) => dateMenu(e)}>{fullDate(m.date)}</button></span>
+        <span className="head-when" title={fullDate(m.date)} onClick={(e) => e.stopPropagation()}><button type="button" className="addr" title={t.dm_title} onClick={(e) => dateMenu(e)} onContextMenu={(e) => dateMenu(e)}><span className="hw-full">{fullDate(m.date)}</span><span className="hw-short">{when(m.date)}</span></button></span>
         {acc && <div className="muted small date" onClick={(e) => e.stopPropagation()}><button type="button" className="acc-dot-btn" title={acc.email} onClick={(e) => accountMenu(e)} onContextMenu={(e) => accountMenu(e)}><i className="acc-dot" style={{ background: acc.color }} /></button></div>}
         <div className="card-tools" ref={barOrder} onClick={(e) => e.stopPropagation()}>
           {/* the message's own actions sit with the head, in one capsule (Alex, 12 Dec 2026, 3 of the samples) */}
@@ -276,13 +296,7 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
             <span data-k="sep2" className="cap-sep" />
           </>}
           <button data-k="block" className={`tool small ${blocked ? 'on-danger' : ''}`} title={blocked ? t.unblockSender : t.blockSender}
-            onClick={() => {
-              if (!blocked && !confirm(`${t.blockQ}\n\n${m.fromEmail}`)) return
-              // the address and the name from any address; the message goes to Junk (2 Nov 2026), unblocking takes both off
-              window.roarmail.blockSender(m.fromEmail, !blocked, m.fromName || undefined)
-                .then(() => { if (!blocked) window.roarmail.act([m.id], 'junk').catch(() => {}) }).catch(() => {})
-              setBlocked(!blocked); setNote(blocked ? '' : t.blockedNote)
-            }}><Icon name="block" size={16} /></button>
+            onClick={toggleBlock}><Icon name="block" size={16} /></button>
           {/* what the ⋯ menu held, as buttons of their own (Alex, 12 Dec 2026: "everything in this bar, no dots") */}
           <span data-k="sep3" className="cap-sep" />
           <button data-k="print" className="tool small" title={t.mm_print} onClick={() => pick('print')}><Icon name="print" size={15} /></button>
@@ -375,6 +389,13 @@ function SecurityBanner({ m }: { m: MessageFull }) {
   )
 }
 
+/** is the window dark now (Settings > Appearance, or the system changing by itself) */
+const useNight = () => useSyncExternalStore((cb) => {
+  const o = new MutationObserver(cb)
+  o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] })
+  return () => o.disconnect()
+}, () => document.documentElement.dataset.mode === 'dark')
+
 // the message body in a sandboxed frame: no scripts, links open in the browser, remote images on request
 export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull; images: boolean; prefs: Settings; renderBanner: (blocked: boolean) => ReactNode; shown?: { current: string } }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -385,7 +406,10 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
   const sizer = useRef<ResizeObserver | null>(null)
   useEffect(() => () => sizer.current?.disconnect(), [])
 
-  const { html, blocked, trackers } = useMemo(() => {
+  const night = useNight()
+  // this mail as its sender made it, asked for with the button on its corner
+  const [asSent, setAsSent] = useState(false)
+  const { html: paper, dark, blocked, trackers } = useMemo(() => {
     let blocked = false
     let trackers = 0
     // plain text: lines quoted with > get their level, for the quote colours
@@ -443,10 +467,18 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
     const csp = images
       ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data: cid: blob:; style-src 'unsafe-inline' https:; font-src https: data:; media-src https: data:">`
       : `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid: blob:; style-src 'unsafe-inline'; font-src data:">`
-    return { html: csp + css + folded, blocked, trackers }
-  }, [m, images, prefs.detectLinks, prefs.blockTrackers, prefs.textSize, prefs.messageFont, prefs.monoFont, prefs.plainMono, prefs.quoteColors, prefs.quote1, prefs.quote2, prefs.quote3])
+    // the same mail for the night, only when it is plain enough to turn over (darkMail.ts)
+    let dark: string | null = null
+    if (prefs.darkRead !== false) {
+      const d = new DOMParser().parseFromString(folded, 'text/html')
+      if (isPlain(d)) { toNight(d); dark = csp + nightCss(css) + `<style>${NIGHT_CSS}</style>` + d.documentElement.outerHTML }
+    }
+    return { html: csp + css + folded, dark, blocked, trackers }
+  }, [m, images, prefs.detectLinks, prefs.blockTrackers, prefs.textSize, prefs.messageFont, prefs.monoFont, prefs.plainMono, prefs.quoteColors, prefs.quote1, prefs.quote2, prefs.quote3, prefs.darkRead])
+  const inDark = night && !!dark && !asSent
+  const html = inDark ? dark! : paper
   // what Print and Save as PDF put on paper: the body exactly as shown here
-  if (shown) shown.current = html
+  if (shown) shown.current = paper
 
   useEffect(() => {
     const f = frame.current
@@ -468,6 +500,14 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
         setHover(a ? (prefs.stripTracking ? stripTracking(a.getAttribute('href') || '') : a.getAttribute('href') || '') : '')
       })
       doc.addEventListener('mouseleave', () => setHover(''))
+      // the keyboard goes on working after a click in the mail (22 Dec 2026: the arrows, Delete and the letters stopped,
+      // since the keys went to the mail's own frame): each key is handed to the window; copying and selecting stay here
+      doc.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && /^(KeyC|KeyA|KeyX)$/.test(e.code)) return
+        const k = new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, repeat: e.repeat, bubbles: true, cancelable: true })
+        f.dispatchEvent(k)
+        if (k.defaultPrevented) e.preventDefault()
+      })
       doc.addEventListener('click', (e) => {
         const a = (e.target as Element).closest?.('a,area')
         if (!a) return
@@ -493,7 +533,8 @@ export function Body({ m, images, prefs, renderBanner, shown }: { m: MessageFull
       {renderBanner(blocked)}
       {trackers > 0 && <div className="shield"><Icon name="shield" size={14} /> {trackers === 1 ? t.tracker1 : `${trackers} ${t.trackersN}`}</div>}
       <div className="body-wrap">
-        <iframe ref={frame} className="body" aria-label={t.message} sandbox="allow-same-origin" srcDoc={html} style={{ height }} />
+        {night && dark && <button type="button" className="body-mode" title={asSent ? t.nightOn : t.nightOff} aria-label={asSent ? t.nightOn : t.nightOff} onClick={() => setAsSent(!asSent)}><Icon name={asSent ? 'moon' : 'sun'} size={13} /></button>}
+        <iframe ref={frame} className={`body ${inDark ? 'night' : ''}`} aria-label={t.message} sandbox="allow-same-origin" srcDoc={html} style={{ height }} />
         {hover && <div className="hover-url">{hover}</div>}
       </div>
       {sheet && (
