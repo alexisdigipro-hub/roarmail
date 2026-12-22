@@ -162,9 +162,14 @@ function install(relaunch) {
   return true
 }
 
+// whose signature an update must carry (22 Dec 2026): Apple's Developer ID of The Mad Lions, not just any valid one.
+// desktop.yml checks every build against this same line, so a release that would not install stops there.
+const OURS = 'anchor apple generic and certificate leaf[subject.OU] = "U56B8UZ9SQ"'
+
 // waits for RoarMail to close, puts the new RoarMail.app in place of the old (the old stays if anything fails), opens it
 const MAC_SWAP = `#!/bin/bash
 PID="$1"; DMG="$2"; APP="$3"; RELAUNCH="$4"
+OURS='${OURS}'
 for i in $(seq 1 300); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done
 # never swap the app under a copy that is still running (1 Nov 2026: a copy that took long to close kept running on
 # the new files and opened a blank window): after a minute it is stopped
@@ -173,7 +178,7 @@ MNT="$(mktemp -d /tmp/roarmail-update.XXXXXX)"
 if hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$MNT" "$DMG" >/dev/null 2>&1; then
   SRC="$(ls -d "$MNT"/*.app 2>/dev/null | head -1)"
   # only a new app whose Apple signature holds is put in place (3 Dec 2026: signed with Developer ID and notarized)
-  if [ -n "$SRC" ] && ditto "$SRC" "$APP.new" && [ -x "$APP.new/Contents/MacOS/RoarMail" ] && codesign --verify --deep --strict "$APP.new" 2>/dev/null; then
+  if [ -n "$SRC" ] && ditto "$SRC" "$APP.new" && [ -x "$APP.new/Contents/MacOS/RoarMail" ] && codesign --verify --deep --strict -R="$OURS" "$APP.new" 2>/dev/null; then
     rm -rf "$APP.old" && mv "$APP" "$APP.old" && mv "$APP.new" "$APP" && rm -rf "$APP.old"
     [ -d "$APP" ] || mv "$APP.old" "$APP"
     rm -f "$DMG"

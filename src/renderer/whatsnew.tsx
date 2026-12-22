@@ -14,6 +14,27 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.16',
+    date: '2026-12-22',
+    sections: [
+      { where: 'all', items: [
+        { en: '⌘K (Ctrl+K on Windows) goes anywhere: a folder, a person, a setting, or the search of your mail.', el: 'Το ⌘K (Ctrl+K στα Windows) σε πάει παντού: φάκελο, άτομο, ρύθμιση ή αναζήτηση στα mail σου.' },
+        { en: 'The search takes filters: from:, has:file, is:unread, before:October. They are also buttons under the search.', el: 'Η αναζήτηση παίρνει φίλτρα: από:, έχει:αρχείο, είναι:αδιάβαστο, πριν:Οκτώβριο. Τα βρίσκεις και σαν κουμπιά κάτω από την αναζήτηση.' },
+        { en: 'If you write about an attachment and there is no file, RoarMail asks before it goes.', el: 'Αν γράφεις για συνημμένο και δεν υπάρχει αρχείο, το RoarMail ρωτάει πριν φύγει.' },
+        { en: 'It also asks when a new address is one letter away from someone you know.', el: 'Ρωτάει και όταν μια νέα διεύθυνση διαφέρει ένα γράμμα από κάποιον που ξέρεις.' },
+        { en: 'The ✦ beside a conversation\'s subject tells it in a few lines. Only when you press it, and it asks you the first time.', el: 'Το ✦ δίπλα στο θέμα μιας συνομιλίας σου τη λέει σε λίγες γραμμές. Μόνο όταν το πατάς, και την πρώτη φορά σε ρωτάει.' },
+        { en: 'Settings have a search of their own.', el: 'Οι Ρυθμίσεις έχουν δική τους αναζήτηση.' },
+        { en: 'A conversation is one card from the subject to the open mail, and small grey words by day are easier to read.', el: 'Η συνομιλία είναι μία κάρτα, από το θέμα ως το ανοιχτό mail, και τα μικρά γκρι γράμματα τη μέρα διαβάζονται πιο εύκολα.' },
+        { en: 'Moving with Tab shows where you are, and reaches the mails in the list.', el: 'Με το Tab βλέπεις πού βρίσκεσαι, και φτάνει και στα mail της λίστας.' },
+        { en: 'The list and the search are read on the side, so the window does not wait for them.', el: 'Η λίστα και η αναζήτηση διαβάζονται στο πλάι, και το παράθυρο δεν τις περιμένει.' },
+      ] },
+      { where: 'mac', items: [
+        { en: 'Settings > Privacy tells you whether this Mac\'s disk is locked with FileVault.', el: 'Οι Ρυθμίσεις > Απόρρητο σου λένε αν ο δίσκος του Mac είναι κλειδωμένος με FileVault.' },
+        { en: 'An update is installed only when it carries our own signature.', el: 'Μια ενημέρωση μπαίνει μόνο αν έχει τη δική μας υπογραφή.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.15',
     date: '2026-12-22',
     sections: [

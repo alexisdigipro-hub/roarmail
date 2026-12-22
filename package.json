@@ -1,7 +1,7 @@
 {
   "name": "roarmail",
   "productName": "RoarMail",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "description": "RoarMail: a desktop mail client for Mac and Windows. TheMadlions Lab, Experiment 03.",
   "author": "THEMADLIONS",
   "license": "UNLICENSED",
@@ -9,9 +9,10 @@
   "main": "dist/main.js",
   "scripts": {
     "build:main": "esbuild src/main/index.ts --bundle --platform=node --target=node22 --format=cjs --packages=external --loader:.sql=text --outfile=dist/main.js",
+    "build:reader": "esbuild src/main/reader.ts --bundle --platform=node --target=node22 --format=cjs --packages=external --loader:.sql=text --alias:imapflow=./src/main/empty.ts --alias:nodemailer/lib/mail-composer=./src/main/empty.ts --alias:nodemailer=./src/main/empty.ts --alias:mailparser=./src/main/empty.ts --outfile=dist/reader.js",
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --target=node22 --format=cjs --external:electron --outfile=dist/preload.js",
     "build:renderer": "vite build",
-    "build": "npm run build:main && npm run build:preload && npm run build:renderer",
+    "build": "npm run build:main && npm run build:reader && npm run build:preload && npm run build:renderer",
     "test": "node --test test/*.test.ts",
     "start": "npm run build && electron .",
     "postinstall": "electron-builder install-app-deps",

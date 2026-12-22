@@ -13,7 +13,7 @@ import path from 'path'
 import type { MailService, SetupBundle } from './mail'
 import type { RoarMe } from './roarme'
 import type { AiProvider, AiStatus, CloudState, Invite, SyncState } from '../shared/api'
-import { AI_SYSTEM, aiPrompt, type AiRequest } from '../shared/aiPrompt'
+import { AI_SUMMARY, AI_SYSTEM, aiPrompt, type AiRequest } from '../shared/aiPrompt'
 
 const FN = 'https://bzmjhbnwhdwmncxkqkdl.supabase.co/functions/v1/roarmail-ai'
 const CLOUD = 'https://bzmjhbnwhdwmncxkqkdl.supabase.co/functions/v1/roarmail-cloud'
@@ -215,13 +215,13 @@ export class RoarAccount {
     if (!String(req?.instruction || '').trim()) throw new Error('ai-empty')
     const provider = this.mail.settings().aiProvider as AiProvider
     const k = this.keys()
-    const user = aiPrompt(req)
+    const user = aiPrompt(req), system = req.task === 'summary' ? AI_SUMMARY : AI_SYSTEM
     if (provider === 'claude') {
       if (!k.claude) throw new Error('ai-nokey')
       const r = await net.fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'x-api-key': k.claude, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: this.mail.settings().aiClaudeModel || 'claude-sonnet-5-5', max_tokens: 3000, system: AI_SYSTEM, messages: [{ role: 'user', content: user }] }),
+        body: JSON.stringify({ model: this.mail.settings().aiClaudeModel || 'claude-sonnet-5-5', max_tokens: 3000, system, messages: [{ role: 'user', content: user }] }),
       })
       const j: any = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(r.status === 401 ? 'ai-badkey' : `Claude: ${j?.error?.message || r.status}`)
@@ -232,7 +232,7 @@ export class RoarAccount {
       const r = await net.fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: `Bearer ${k.openai}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ model: this.mail.settings().aiOpenaiModel || 'gpt-5', messages: [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: user }] }),
+        body: JSON.stringify({ model: this.mail.settings().aiOpenaiModel || 'gpt-5', messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
       })
       const j: any = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(r.status === 401 ? 'ai-badkey' : `ChatGPT: ${j?.error?.message || r.status}`)

@@ -64,6 +64,38 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
     return () => { live = false }
   }, [key, row?.count])
 
+  // the conversation in a few lines (22 Dec 2026), only when the ✦ is pressed: it sends the messages to the AI
+  const [sum, setSum] = useState<{ busy?: boolean; text?: string; error?: string } | null>(null)
+  const sumFor = useRef('')
+  useEffect(() => { sumFor.current = ''; setSum(null) }, [key])
+  const summarise = async () => {
+    if (!items?.length || !key) return
+    const mine = `${key}|${Date.now()}`
+    sumFor.current = mine
+    setSum({ busy: true })
+    const done = (v: typeof sum) => { if (sumFor.current === mine) setSum(v) }
+    try {
+      const all = await Promise.all(items.slice(-20).map((m) => window.roarmail.message(m.id)))
+      // the newest matter most: when it is too long the oldest go first; the quote under each answer is left out
+      let left = 28000
+      const parts: string[] = []
+      for (const m of [...all].reverse()) {
+        const doc = new DOMParser().parseFromString(DOMPurify.sanitize(m.html || ''), 'text/html')
+        doc.querySelectorAll('style, blockquote, .gmail_quote, .yahoo_quoted, #divRplyFwdMsg').forEach((x) => x.remove())
+        const text = (m.html ? doc.body.innerText || doc.body.textContent || '' : (m.text || '').replace(/^>.*$/gm, '')).replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000)
+        const part = `From: ${m.fromName || m.fromEmail}\nDate: ${new Date(m.date).toString().slice(0, 21)}\n${text}`
+        if (part.length > left) break
+        left -= part.length; parts.unshift(part)
+      }
+      const me = accounts.find((a) => a.id === items[0].accountId)
+      const text = await window.roarmail.ai!({ task: 'summary', instruction: lang === 'el' ? 'Greek' : 'English', thread: parts.join('\n\n---\n\n'), subject: row?.subject, me: me ? `${me.displayName || ''} <${me.email}>`.trim() : undefined })
+      done(text ? { text } : { error: t.sum_none })
+    } catch (e: any) {
+      const m = String(e?.message || e)
+      done(/ai-declined/.test(m) ? null : { error: /ai-signin/.test(m) ? t.ai_signin : /ai-limit/.test(m) ? t.ai_limit : /ai-nokey/.test(m) ? t.ai_nokey : /ai-badkey/.test(m) ? t.ai_badkey : clean(e) })
+    }
+  }
+
   if (!row) return <section className="viewer empty"><div className="empty-mark"><b>ROAR</b><i>MAIL</i></div></section>
   if (error) return <section className="viewer empty"><p className="error">{error}</p></section>
   if (!items) return <section className="viewer empty"><div className="spinner" /></section>
@@ -88,7 +120,14 @@ export function Viewer({ row, accounts, prefs, way, onCompose, onAct, onRoar, on
           if (id === 'copy') navigator.clipboard.writeText(s)
           else if (id === 'search') onFind?.({ search: bare })
           else if (id === 'rule') onFind?.({ ruleSubject: bare })
-        }}>{row.subject || t.noSubject}{items.length > 1 && <span className="muted count-pill">{items.length}</span>}</h2>
+        }}>{row.subject || t.noSubject}{items.length > 1 && <span className="muted count-pill">{items.length}</span>}
+          {items.length > 1 && !!window.roarmail.ai && <button type="button" className="sum-btn" title={t.sum_title} aria-label={t.sum_title} disabled={sum?.busy} onClick={summarise}><Icon name="spark" size={16} /></button>}</h2>
+        {sum && (
+          <div className="sum-card" role="status">
+            <div className="sum-text">{sum.busy ? <span className="muted">{t.sum_busy}</span> : sum.error ? <span className="error">{sum.error}</span> : sum.text!.split('\n').filter((l) => l.trim()).map((l, i) => <p key={i}>{l.replace(/^[-•]\s*/, '')}</p>)}</div>
+            <button type="button" className="tool small" title={t.cancel} onClick={() => { sumFor.current = ''; setSum(null) }}><Icon name="close" size={13} /></button>
+          </div>
+        )}
         {/* Settings > Message list > Conversations: oldest first (as written) or the newest on top */}
         {(prefs.threadOrder === 'newest' ? [...items].reverse() : items).map((m) => open.has(m.id)
           ? <MessageCard key={m.id} id={m.id} accounts={accounts} prefs={prefs} isLast={m === items[items.length - 1]}
