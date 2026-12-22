@@ -11,6 +11,7 @@ import { TimePicker } from './TimePicker'
 import { SAFE_FONTS, knownLocalFonts, localStack, mailFontStack, readLocalFonts, withMailFont } from '../mailfonts'
 import { TemplatesMenu, filled, templateValues } from './Templates'
 import { useLens } from '../look'
+import { addressesIn, speaksOfFile } from '../../shared/sendcheck'
 
 /** a quoted message inside the writing window: no pictures from the network in its styles, nothing that could sit
  * over the app (security review 29 Oct 2026) */
@@ -147,6 +148,8 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [asking, setAsking] = useState(false)
+  // the format bar's less used tools, under its ⋯
+  const [fmtMore, setFmtMore] = useState(false)
   const [sigs, setSigs] = useState<Signature[]>([])
   const [later, setLater] = useState(false)
   const [remindDays, setRemindDays] = useState(0)
@@ -493,7 +496,9 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   }
 
   const sending = useRef(false)
-  async function send(at?: number) {
+  // asked before it goes (sendcheck.ts): a file promised and not there, an address almost like one already written to
+  const [doubt, setDoubt] = useState<{ at?: number; file: boolean; people: { address: string; like: string }[] } | null>(null)
+  async function send(at?: number, sure = false) {
     // ⌘Enter pressed twice must not send twice (the button is disabled while busy, the key was not)
     if (sending.current) return
     if (!to.trim() && !cc.trim() && !bcc.trim()) { setError(t.noRecipient); return }
@@ -501,6 +506,12 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
     setBusy(true); setError('')
     sending.current = true
     try {
+      if (!sure) {
+        const own = ownRange()?.toString() || ''
+        const file = !files.length && !body.current?.querySelector('[data-roarmail-transfer]') && speaksOfFile(`${subject.replace(/^\s*((re|fwd?|σχ|απ|πρθ)\s*:\s*)+.*/i, '')}\n${own}`) && !(seed.kind === 'forward')
+        const people = await window.roarmail.checkRecipients(addressesIn(to, cc, bcc)).catch(() => [])
+        if (file || people.length) { setDoubt({ at, file, people }); setBusy(false); sending.current = false; return }
+      }
       await saving.current
       const left = await sendLinks()
       const id = await window.roarmail.send({ ...draft(), attachments: left }, { at, remindDays: remindDays || undefined })
@@ -544,7 +555,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   return (
     <div className={`${pane ? 'viewer compose-pane' : windowed ? 'compose-win' : 'sheet-wrap'} ${leaving ? 'leaving' : ''}`} onKeyDown={(e) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send() }
-      if (e.key === 'Escape') { e.preventDefault(); asking ? setAsking(false) : close() }
+      if (e.key === 'Escape') { e.preventDefault(); doubt ? setDoubt(null) : fmtMore ? setFmtMore(false) : asking ? setAsking(false) : close() }
     }}>
       <div className={`sheet composer ${paper ? 'paper' : ''} ${windowed ? 'windowed' : ''} ${pane ? 'pane' : ''}`} style={windowed || pane ? undefined : { width: box.w, height: box.h }} onInput={() => { dirty.current = true }}>
         <div className="composer-head">
@@ -655,36 +666,49 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
             </select>
             <label className="swatch-pick" title={t.fm_color}><input type="color" defaultValue="#d40000" onChange={(e) => exec('foreColor', e.target.value)} /></label>
             <label className="swatch-pick marker" title={t.fm_highlight}><Icon name="marker" size={13} /><input type="color" defaultValue="#fff59d" onChange={(e) => exec('hiliteColor', e.target.value)} /></label>
-            <button className="fmt" title={t.fm_clear} onClick={() => exec('removeFormat')}><Icon name="clearFmt" size={15} /></button>
             <span className="sep" />
             {fb('bold', t.fm_bold, <b>B</b>)}
             {fb('italic', t.fm_italic, <i>I</i>)}
             {fb('underline', t.fm_underline, <u>U</u>)}
             {fb('strikeThrough', t.fm_strike, <s>S</s>)}
-            {fb('superscript', t.fm_superscript, <span>x<sup>2</sup></span>)}
-            {fb('subscript', t.fm_subscript, <span>x<sub>2</sub></span>)}
             <span className="sep" />
+            <span className="fmt-wide">
             {fb('justifyLeft', t.fm_left, <Icon name="alignL" size={15} />)}
             {fb('justifyCenter', t.fm_center, <Icon name="alignC" size={15} />)}
             {fb('justifyRight', t.fm_right, <Icon name="alignR" size={15} />)}
-            {fb('justifyFull', t.fm_justify, <Icon name="alignJ" size={15} />)}
+            </span>
             <span className="sep" />
             {fb('insertUnorderedList', t.fm_bullets, <Icon name="listUl" size={15} />)}
             {fb('insertOrderedList', t.fm_numbers, <Icon name="listOl" size={15} />)}
-            <button className="fmt" title={t.fm_outdent} onClick={() => exec('outdent')}><Icon name="outdent" size={15} /></button>
-            <button className="fmt" title={t.fm_indent} onClick={() => exec('indent')}><Icon name="indent" size={15} /></button>
             <span className="sep" />
-            <button className="fmt" title={t.fm_quote} onClick={() => exec('formatBlock', 'blockquote')}><Icon name="quote" size={15} /></button>
             <button className={`fmt ${linkAsk != null ? 'on' : ''}`} title={t.fm_link} onClick={() => setLinkAsk((v) => (v == null ? '' : null))}><Icon name="link" size={15} /></button>
-            <button className="fmt" title={t.fm_unlink} onClick={() => exec('unlink')}><Icon name="unlink" size={15} /></button>
-            <button className="fmt" title={t.fm_rule} onClick={() => exec('insertHorizontalRule')}><Icon name="rule" size={15} /></button>
-            <span className="sep" />
-            <button className="fmt" title={t.fm_undo} onClick={() => exec('undo')}><Icon name="undo" size={15} /></button>
-            <button className="fmt" title={t.fm_redo} onClick={() => exec('redo')}><Icon name="redo" size={15} /></button>
             <span className="sep" />
             <span className="tpl-wrap">
               <button className={`fmt ${tplMenu ? 'on' : ''}`} title={t.tp_button} onClick={() => setTplMenu((v) => !v)}><Icon name="template" size={15} /></button>
               {tplMenu && <TemplatesMenu onPick={pickTemplate} onSave={saveTemplate} onClose={() => setTplMenu(false)} />}
+            </span>
+            <span className="fmt-more-wrap">
+              <button className={`fmt ${fmtMore ? 'on' : ''}`} title={t.moreActions} aria-expanded={fmtMore} onClick={() => setFmtMore((v) => !v)}><Icon name="more" size={15} /></button>
+              {fmtMore && <><OutsideClose onClose={() => setFmtMore(false)} within=".fmt-more-wrap" />
+                <div className="fmt-more">
+                  {/* where the bar is narrow its alignment is here */}
+                  <span className="fmt-narrow">
+            {fb('justifyLeft', t.fm_left, <Icon name="alignL" size={15} />)}
+            {fb('justifyCenter', t.fm_center, <Icon name="alignC" size={15} />)}
+            {fb('justifyRight', t.fm_right, <Icon name="alignR" size={15} />)}
+                  </span>
+                  <button className="fmt" title={t.fm_clear} onClick={() => exec('removeFormat')}><Icon name="clearFmt" size={15} /></button>
+                  {fb('superscript', t.fm_superscript, <span>x<sup>2</sup></span>)}
+                  {fb('subscript', t.fm_subscript, <span>x<sub>2</sub></span>)}
+                  {fb('justifyFull', t.fm_justify, <Icon name="alignJ" size={15} />)}
+                  <button className="fmt" title={t.fm_outdent} onClick={() => exec('outdent')}><Icon name="outdent" size={15} /></button>
+                  <button className="fmt" title={t.fm_indent} onClick={() => exec('indent')}><Icon name="indent" size={15} /></button>
+                  <button className="fmt" title={t.fm_quote} onClick={() => exec('formatBlock', 'blockquote')}><Icon name="quote" size={15} /></button>
+                  <button className="fmt" title={t.fm_unlink} onClick={() => exec('unlink')}><Icon name="unlink" size={15} /></button>
+                  <button className="fmt" title={t.fm_rule} onClick={() => exec('insertHorizontalRule')}><Icon name="rule" size={15} /></button>
+                  <button className="fmt" title={t.fm_undo} onClick={() => exec('undo')}><Icon name="undo" size={15} /></button>
+                  <button className="fmt" title={t.fm_redo} onClick={() => exec('redo')}><Icon name="redo" size={15} /></button>
+                </div></>}
             </span>
             {linkAsk != null && (
               <form className="link-ask" onSubmit={(e) => {
@@ -770,6 +794,20 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
                 <button className="pill small ghost" onClick={() => setAsking(false)}>{t.keepWriting}</button>
                 <button className="pill small ghost danger" onClick={() => close('discard')}>{t.discard}</button>
                 <button className="pill small primary" autoFocus onClick={() => close('save')}>{t.saveDraft}</button>
+              </div>
+            </div>
+          </div>
+        )}
+        {doubt && (
+          <div className="ask" role="alertdialog" aria-label={t.sc_title} onMouseDown={(e) => { if (e.target === e.currentTarget) setDoubt(null) }}>
+            <div className="ask-card">
+              {doubt.file && <p>{t.sc_file}</p>}
+              {doubt.people.map((p) => <div key={p.address} className="ask-near"><p>{t.sc_near}</p><span className="muted">{t.sc_to}</span><b>{p.address}</b><span className="muted">{t.sc_known}</span><b>{p.like}</b></div>)}
+              <div className="row end">
+                <button className="pill small ghost" onClick={() => { const d = doubt; setDoubt(null); send(d.at, true) }}>{t.sc_send}</button>
+                {doubt.file && !doubt.people.length
+                  ? <button className="pill small primary" autoFocus onClick={async () => { setDoubt(null); const p = await window.roarmail.pickFiles(); if (p.length) { setFiles((f) => [...f, ...p]); dirty.current = true } }}>{t.attach}</button>
+                  : <button className="pill small primary" autoFocus onClick={() => setDoubt(null)}>{t.sc_back}</button>}
               </div>
             </div>
           </div>

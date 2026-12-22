@@ -1,12 +1,13 @@
 // RoarMail's main process: the window, the mail engine and the IPC door the screens use.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, shell, systemPreferences, Tray } from 'electron'
 import fs from 'fs'
-import { execFileSync } from 'child_process'
+import { execFile, execFileSync } from 'child_process'
 import { pathToFileURL } from 'url'
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypto'
 import os from 'os'
 import path from 'path'
 import { openStore } from './store'
+import { Reader } from './readClient'
 import { MailService, setMailProbe } from './mail'
 import { autodetect } from './autodetect'
 import { readCsv, readVcf } from './contacts'
@@ -489,6 +490,9 @@ app.whenReady().then(() => {
   }
 
   const mail = new MailService(db, emit, notify)
+  // the long reads in a process of their own (reader.ts)
+  const reads = new Reader(path.join(__dirname, 'reader.js'), db.name, () => mail.version())
+  app.on('will-quit', () => reads.stop())
   menuLanguage = () => mail.settings().language
 
   // Settings > General > Appearance: the whole app (and the system's own controls) follow it
@@ -559,10 +563,10 @@ app.whenReady().then(() => {
   handle('mail:folders', (_e, id) => mail.folders(id))
   handle('mail:messages', async (_e, scope, before) => {
     if (scope.folderId && before == null) mail.openFolder(scope.folderId).catch(() => {})
-    return mail.list(scope, before)
+    return reads.read('listNow', [scope, before], () => mail.list(scope, before))
   })
   handle('mail:message', (_e, id) => mail.message(id))
-  handle('mail:search', (_e, q, a) => mail.search(q, a))
+  handle('mail:search', (_e, q, a) => reads.read('search', [q, a], () => mail.search(q, a)))
   handle('mail:searchOnline', (_e, q, a) => mail.searchOnline(q, a))
   handle('mail:resetSettings', () => { mail.resetSettings(); const s = mail.settings(); applyAppearance(s.appearance); applyLogin(s.runAtLogin); applyDock(s.dockMode) })
   handle('mail:clearCache', () => mail.clearCache())
@@ -684,10 +688,21 @@ app.whenReady().then(() => {
     mail.setAvatar(String(id), img.resize({ width: 160, height: 160, quality: 'best' }).toDataURL())
   })
   // Contacts
-  handle('mail:contactList', (_e, q: string, group: string) => mail.contactList(String(q || ''), String(group || '')))
+  handle('mail:contactList', (_e, q: string, group: string) => reads.read('contactList', [String(q || ''), String(group || '')], () => mail.contactList(String(q || ''), String(group || ''))))
   handle('mail:contactCard', (_e, email: string) => mail.contactCard(String(email)))
-  handle('mail:contactDomains', () => mail.contactDomains())
-  handle('mail:files', (_e, q: string, kind: string, sort: string, acc: string) => mail.files(String(q || ''), String(kind || ''), sort === 'size' ? 'size' : 'date', String(acc || 'all')))
+  handle('mail:contactDomains', () => reads.read('contactDomains', [], () => mail.contactDomains()))
+  handle('mail:files', async (_e, q: string, kind: string, sort: string, acc: string) => {
+    const args = [String(q || ''), String(kind || ''), sort === 'size' ? 'size' as const : 'date' as const, String(acc || 'all')] as const
+    // whether older files are still being listed is the main process's to say (and to start)
+    const indexing = mail.listFiles()
+    return { ...await reads.read('files', [...args], () => mail.files(...args)), indexing }
+  })
+  handle('mail:checkRecipients', (_e, list: string[]) => mail.checkRecipients(Array.isArray(list) ? list.map(String) : []))
+  // is this Mac's disk locked (FileVault)? The mail kept on it is only as safe as that (22 Dec 2026)
+  handle('mail:diskLock', () => process.platform !== 'darwin' ? 'unknown' : new Promise<'on' | 'off' | 'unknown'>((ok) =>
+    execFile('/usr/bin/fdesetup', ['status'], { timeout: 5000 }, (_err, out) => ok(/FileVault is On/i.test(String(out)) ? 'on' : /FileVault is Off/i.test(String(out)) ? 'off' : 'unknown'))))
+  handle('mail:openDiskLock', () => shell.openExternal('x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?FileVault'))
+
   handle('mail:saveContact', (_e, email: string, patch) => mail.saveContact(String(email), patch || {}))
   handle('mail:importContacts', async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Contacts', extensions: ['vcf', 'csv'] }] })
@@ -802,7 +817,7 @@ app.whenReady().then(() => {
   handle('mail:openExternal', (_e, url) => openSafe(url))
   handle('mail:unsubscribe', (_e, id) => mail.unsubscribe(id))
   // Promotions apart and learns from you (1 Nov 2026)
-  handle('mail:promotions', (_e, accountId) => mail.promotions(String(accountId)))
+  handle('mail:promotions', (_e, accountId) => reads.read('promotionsNow', [String(accountId)], () => mail.promotions(String(accountId))))
   handle('mail:unsubscribeUnopened', (_e, accountId) => mail.unsubscribeUnopened(String(accountId)))
   handle('mail:senderLearn', (_e, email) => mail.senderLearn(String(email || '')))
   handle('mail:notPromotions', (_e, email) => mail.notPromotions(String(email || '')))
@@ -825,13 +840,20 @@ app.whenReady().then(() => {
   // clear yes first, 19 Nov 2026). Who gets it is said plainly; Settings > Roar Account > AI can take the yes back.
   handle('mail:ai', async (e, req) => {
     const s = mail.settings()
-    if (!s.aiConsent) {
+    // a summary sends the whole conversation, others' words too: that is asked for by itself
+    const whole = req?.task === 'summary'
+    if (!s.aiConsent || (whole && !s.aiConsentThread)) {
       const el = s.language === 'el' || (s.language === 'auto' && app.getLocale().startsWith('el'))
       const who = s.aiProvider === 'openai' ? 'OpenAI (ChatGPT)' : 'Anthropic (Claude)'
       const via = s.aiProvider === 'roar'
         ? (el ? `μέσω του server της The Mad Lions, στην ${who}` : `through The Mad Lions' server to ${who}`)
         : (el ? `απευθείας στην ${who}, με το δικό σου κλειδί` : `straight to ${who}, with your own key`)
       function box(): Electron.MessageBoxOptions {
+        if (whole) return el
+          ? { type: 'question', buttons: ['Επιτρέπω', 'Όχι τώρα'], defaultId: 0, cancelId: 1, message: 'Περίληψη με το RoarMail AI;',
+              detail: `Για την περίληψη, το RoarMail στέλνει τα μηνύματα αυτής της συνομιλίας (και όσα έγραψαν οι άλλοι) ${via}. Μόνο όταν πατάς το κουμπί. Δεν κρατιούνται εκεί και δεν χρησιμοποιούνται για εκπαίδευση.` }
+          : { type: 'question', buttons: ['Allow', 'Not Now'], defaultId: 0, cancelId: 1, message: 'Summarise with RoarMail AI?',
+              detail: `For the summary, RoarMail sends the messages of this conversation (what the others wrote too) ${via}. Only when you press the button. They are not kept there and not used for training.` }
         return el
           ? { type: 'question', buttons: ['Επιτρέπω', 'Όχι τώρα'], defaultId: 0, cancelId: 1, message: 'Να χρησιμοποιηθεί το RoarMail AI;',
               detail: `Για να γράψει ή να διορθώσει το κείμενο, το RoarMail στέλνει ό,τι του ζητάς, το κείμενο που γράφεις, το μήνυμα στο οποίο απαντάς και τους παραλήπτες ${via}. Δεν κρατιέται εκεί και δεν χρησιμοποιείται για εκπαίδευση. Μπορείς να το σταματήσεις στις Ρυθμίσεις > Roar Account > AI.` }
@@ -841,7 +863,7 @@ app.whenReady().then(() => {
       const w = BrowserWindow.fromWebContents(e.sender) || undefined
       const r = await (w ? dialog.showMessageBox(w, box()) : dialog.showMessageBox(box()))
       if (r.response !== 0) throw new Error('ai-declined')
-      mail.setSetting('aiConsent', true); emit({ type: 'settings' })
+      mail.setSetting('aiConsent', true); if (whole) mail.setSetting('aiConsentThread', true); emit({ type: 'settings' })
     }
     return roarAccount!.ai(req)
   })

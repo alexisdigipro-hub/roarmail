@@ -183,3 +183,21 @@ test('a copy from an older RoarMail, with no marks, does not bring back what was
   a.mail.syncImport(old)
   assert.equal(a.mail.rules().length, 0)
 })
+
+test('search with filters, words and both, in the database', async () => {
+  const c = await withAccount('Invoice October', 'Call sheet')
+  const found = (q: string) => c.mail.search(q).map((r: any) => r.subject).sort()
+  assert.deepEqual(found('from:maria'), ['Call sheet', 'Invoice October'])
+  assert.deepEqual(found('από:μαρια'), [])
+  assert.deepEqual(found('from:maria invoice'), ['Invoice October'])
+  assert.deepEqual(found('subject:sheet is:unread'), ['Call sheet'])
+  assert.deepEqual([found('before:2020'), found('has:file'), found('from:%'), found('από:')], [[], [], [], []])
+})
+
+test('an address almost like one you wrote to is noticed', async () => {
+  const c = await withAccount(); now(c.mail)
+  const before = post().sent.length
+  c.mail.send(draft(c.acc.id, { to: 'maria@studio-north.gr' }))
+  await settle(() => post().sent.length === before + 1 && !c.mail.outbox().length, 'it goes')
+  assert.deepEqual(c.mail.checkRecipients(['maria@studio-nortn.gr', 'maria@studio-north.gr']), [{ address: 'maria@studio-nortn.gr', like: 'maria@studio-north.gr' }])
+})

@@ -419,6 +419,8 @@ export interface Settings {
   aiProvider: AiProvider
   /** asked once before any text goes to an AI (Apple 5.1.2(i), 19 Nov 2026): yes from the person, revocable in Settings */
   aiConsent: boolean
+  /** the same yes for a whole conversation (the summary) */
+  aiConsentThread: boolean
   /** the model for an own key ('' = RoarMail's choice) */
   aiClaudeModel: string
   aiOpenaiModel: string
@@ -576,6 +578,11 @@ export interface MailApi {
   /** removes the downloaded copies of messages (they come back from the server when opened); bytes freed */
   clearCache(): Promise<number>
   contacts(query: string): Promise<Address[]>
+  /** new addresses that are almost one you already write to (22 Dec 2026) */
+  checkRecipients(list: string[]): Promise<{ address: string; like: string }[]>
+  /** is the Mac's disk locked with FileVault */
+  diskLock(): Promise<'on' | 'off' | 'unknown'>
+  openDiskLock(): Promise<void>
   /** archive / trash / move wait a few seconds before reaching the server; the token undoes them */
   act(ids: string[], action: Action, targetFolderId?: string): Promise<string | null>
   undo(token: string): Promise<boolean>

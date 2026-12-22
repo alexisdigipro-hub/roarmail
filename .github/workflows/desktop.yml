@@ -47,6 +47,9 @@ jobs:
               for d in out/*.dmg; do
                 M="$(mktemp -d)"; hdiutil attach -nobrowse -readonly -mountpoint "$M" "$d" >/dev/null
                 echo "$(basename "$d"): $(spctl -a -vvv -t exec "$M"/*.app 2>&1 | tr '\n' ' ')"
+                # the updater takes only an app signed by us (src/main/updater.js OURS): a build that would not pass stops here
+                OURS="$(node -p "require('fs').readFileSync('src/main/updater.js', 'utf8').match(/const OURS = '(.*)'/)[1]")"
+                codesign --verify --deep --strict -R="$OURS" "$M"/*.app || { echo "::error::$(basename "$d") is not signed as the updater asks"; exit 1; }
                 xcrun stapler validate "$M"/*.app 2>&1 | tail -1
                 hdiutil detach "$M" -quiet -force
               done

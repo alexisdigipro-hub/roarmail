@@ -19,6 +19,8 @@ import { fold, now, uuid } from './store'
 import { seal, open } from './vault'
 import { OAUTH_PREFIX, refresh as msRefresh, signIn as msSignIn } from './microsoft'
 import { cleanRule, plan } from './rules'
+import { filtered, readQuery } from './query'
+import { almost } from '../shared/sendcheck'
 import { applyMarks, mark, marks, takeMarks, type MarkKind } from './marks'
 import { fieldLike, readSignature, type CardFields } from './contacts'
 import { attendeeFor, buildReply, readInvite } from './ics'
@@ -74,7 +76,7 @@ const SETTINGS: Settings = {
   autoUpdate: true, darkRead: true, senderPictures: true, previewLines: 2, listSubject: true, glassAvatars: false, listAvatars: true, threadOrder: 'oldest',
   unifiedShown: 'inbox,snoozed,waiting,flagged,drafts,sent,archive,all,spam,trash', unifiedOrder: '',
   accountOrder: '', promosApart: true, learnQuiet: true, junkDanger: true, shareBlocks: true,
-  syncSetup: true, aiProvider: 'roar', aiClaudeModel: '', aiOpenaiModel: '', waitingOn: false, aiConsent: false,
+  syncSetup: true, aiProvider: 'roar', aiClaudeModel: '', aiOpenaiModel: '', waitingOn: false, aiConsent: false, aiConsentThread: false,
 }
 const ROLE_KEYS = ['drafts', 'sent', 'spam', 'trash', 'archive'] as const
 /** how far back Waiting for a reply looks */
@@ -82,7 +84,7 @@ const WAITING_DAYS = 30
 /** settings that belong to this computer, never carried by the Roar Account's sync (ids made here, a folder here, its
  *  own fingerprint, the window's lock) */
 const LOCAL_ONLY = new Set(['installId', 'sharedOnce', 'downloadsFolder', 'accountOrder', 'unifiedOrder', 'lock', 'lockAfter', 'runAtLogin', 'dockMode', 'syncPulled',
-  'settingsAt', 'roarProjects', 'waitingAdded', 'shieldKey', 'shieldGen', 'communityPrint', 'aiConsent'])
+  'settingsAt', 'roarProjects', 'waitingAdded', 'shieldKey', 'shieldGen', 'communityPrint', 'aiConsent', 'aiConsentThread'])
 /** only accounts that are switched on show anywhere */
 const ON = 'f.account_id in (select id from accounts where enabled = 1)'
 // Promotions apart and learns from you (Alex, 1 Nov 2026), as SQL over a message m:
@@ -1573,9 +1575,12 @@ export class MailService {
    * the minute are in the key for what depends on the time (Today, Waiting's 30 days)
    */
   private memo = new Map<string, unknown>()
+  /** moves with every write and every minute: what was read under one value is still true under the same */
+  version(): string {
+    return `${(this.db.prepare('select total_changes() n').get() as Row).n}|${Math.floor(now() / 60e3)}|${new Date().toDateString()}`
+  }
   private remembered<T>(key: string, make: () => T): T {
-    const n = (this.db.prepare('select total_changes() n').get() as Row).n
-    const k = `${n}|${Math.floor(now() / 60e3)}|${new Date().toDateString()}|${key}`
+    const k = `${this.version()}|${key}`
     if (this.memo.has(k)) return this.memo.get(k) as T
     const v = make()
     this.memo.set(k, v)
@@ -2396,15 +2401,29 @@ export class MailService {
   search(query: string, accountId?: string): MessageRow[] {
     const s = this.settings()
     // Settings > Advanced > Exact match: whole words, else the start of words
-    const terms = fold(query).trim().split(/\s+/).filter(Boolean).map((t) => `"${t.replace(/"/g, '""')}"${s.exactSearch ? '' : '*'}`)
-    if (!terms.length) return []
+    const ask = readQuery(query)
+    const terms = fold(ask.words.join(' ')).trim().split(/\s+/).filter(Boolean).map((t) => `"${t.replace(/"/g, '""')}"${s.exactSearch ? '' : '*'}`)
+    if (!terms.length && !filtered(ask)) return []
+    // from:, has:file, before:… (query.ts), each its own condition beside the words
+    const like = (v: string) => `%${v.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+    const cond: string[] = [], val: Row = {}
+    const add = (list: string[], name: string, col: string) => list.forEach((v, i) => { cond.push(`${col} like @${name}${i} escape '\\'`); val[`${name}${i}`] = like(v) })
+    add(ask.from, 'from', `fold(coalesce(m.from_name, '') || ' ' || coalesce(m.from_email, ''))`)
+    add(ask.to, 'to', `fold(coalesce(m.to_json, '') || coalesce(m.cc_json, ''))`)
+    add(ask.subject, 'subj', 'fold(m.subject)')
+    if (ask.file) cond.push('m.has_attachments = 1')
+    if (ask.unread) cond.push('m.seen = 0')
+    if (ask.starred) cond.push('m.flagged = 1')
+    if (ask.after) { cond.push('m.date >= @after'); val.after = ask.after }
+    if (ask.before) { cond.push('m.date < @before'); val.before = ask.before }
+    const more = cond.map((c) => `and ${c}`).join(' ')
     // Settings > General: Trash and Junk in the results or not
     const skip = [s.searchTrash ? '' : `'trash'`, s.searchJunk ? '' : `'spam'`].filter(Boolean)
     const notIn = skip.length ? `and not exists (select 1 from message_folders mf join folders f on f.id = mf.folder_id where mf.message_id = m.id and f.role in (${skip.join(',')}))` : ''
-    const rows = this.db.prepare(`select m.* from messages_fts s join messages m on m.rowid = s.rowid
-      where messages_fts match @q ${accountId ? 'and m.account_id = @a' : ''} and m.account_id in (select id from accounts where enabled = 1)
+    const rows = this.db.prepare(`select m.* from ${terms.length ? 'messages_fts s join messages m on m.rowid = s.rowid' : 'messages m'}
+      where ${terms.length ? 'messages_fts match @q' : '1'} ${more} ${accountId ? 'and m.account_id = @a' : ''} and m.account_id in (select id from accounts where enabled = 1)
       and m.pending_op is null ${notIn} order by m.date desc limit 200`)
-      .all({ q: terms.join(' '), a: accountId }) as Row[]
+      .all({ ...val, ...(terms.length ? { q: terms.join(' ') } : {}), ...(accountId ? { a: accountId } : {}) }) as Row[]
     if (!s.searchConversations) return rows.map(toRow)
     // Settings > Advanced > Conversations in search results: one row per conversation, with all its messages
     const seen = new Set<string>()
@@ -2423,6 +2442,13 @@ export class MailService {
   async searchOnline(query: string, accountId?: string): Promise<MessageRow[]> {
     const q = query.trim()
     if (q.length < 2) return this.search(query, accountId)
+    // the same filters for the server, each word of the search in the subject, the sender or the text
+    const ask = readQuery(q)
+    const words = ask.words.join(' ')
+    const crit: Row = { ...(words ? { or: [{ subject: words }, { from: words }, { body: words }] } : {}), ...(ask.from[0] ? { from: ask.from[0] } : {}), ...(ask.to[0] ? { to: ask.to[0] } : {}),
+      ...(ask.subject[0] ? { subject: ask.subject[0] } : {}), ...(ask.unread ? { seen: false } : {}), ...(ask.starred ? { flagged: true } : {}),
+      ...(ask.after ? { since: new Date(ask.after) } : {}), ...(ask.before ? { before: new Date(ask.before) } : {}) }
+    if (!Object.keys(crit).length) return this.search(query, accountId)
     const ids = accountId ? [accountId] : this.accounts().map((a) => a.id)
     await Promise.all(ids.map(async (id) => {
       const gmail = this.accountRow(id).provider === 'gmail'
@@ -2433,7 +2459,7 @@ export class MailService {
           await this.run(id, async (c) => {
             const lock = await c.getMailboxLock(f.path)
             try {
-              const found = ((await c.search({ or: [{ subject: q }, { from: q }, { body: q }] } as any, { uid: true })) || []) as number[]
+              const found = ((await c.search(crit as any, { uid: true })) || []) as number[]
               const have = new Set((this.db.prepare('select uid from message_folders where folder_id = ?').all(f.id) as Row[]).map((r) => r.uid))
               const missing = found.filter((u) => !have.has(u)).slice(-50)
               if (!missing.length) return
@@ -2509,8 +2535,14 @@ export class MailService {
     for (const f of all) counts[f.kind] = (counts[f.kind] || 0) + 1
     const pick = kind ? all.filter((f) => f.kind === kind) : all
     if (sort === 'size') pick.sort((a, b) => b.size - a.size)
-    if (!this.filesListed) { this.filesListed = true; this.backfillAttachments().catch(() => { this.filesListed = false }) }
+    this.listFiles()
     return { files: pick.slice(0, 800), counts, indexing: this.listingFiles }
+  }
+
+  /** older mail's files start being listed, once; true while they are */
+  listFiles(): boolean {
+    if (!this.filesListed) { this.filesListed = true; this.backfillAttachments().catch(() => { this.filesListed = false }) }
+    return this.listingFiles
   }
 
   /** the companies in the address book: every address ending that is not a free mail service, with how many people */
@@ -2599,6 +2631,13 @@ export class MailService {
     const q = `%${query.trim().toLowerCase()}%`
     return (this.db.prepare(`select email, name from contacts where blocked = 0 and (email like ? or lower(name) like ?)
       order by use_count desc, last_used desc limit 8`).all(q, q) as Row[]).map((r) => ({ address: r.email, name: r.name || undefined }))
+  }
+
+  /** of the addresses a mail is about to go to, the new ones that are almost one you already write to (sendcheck.ts) */
+  checkRecipients(list: string[]): { address: string; like: string }[] {
+    const known = (this.db.prepare(`select email from contacts where blocked = 0 and (use_count > 0 or vip = 1 or groups != '' or edited != '')`).all() as Row[]).map((r) => String(r.email))
+    const all = [...new Set([...known, ...this.ownAddresses()])]
+    return list.slice(0, 60).flatMap((address) => { const like = almost(address, all, (d) => PERSONAL.has(d)); return like ? [{ address, like }] : [] })
   }
 
   allowImages(sender: string) {

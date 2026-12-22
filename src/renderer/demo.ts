@@ -1,5 +1,6 @@
 // The web demo (themadlions.com/roarmail): the same screens over a MailApi that lives in memory, filled with
 // sample mail. Nothing connects anywhere and nothing is kept; it shows the app and how it feels.
+import { filtered, readQuery } from '../main/query'
 import { GENERAL_DEFAULTS, LOOK_DEFAULTS } from './look'
 import type {
   Account, Action, Address, Draft, Folder, FolderRole, Invite, ListScope, MailApi, MailEvent, MessageFull, MessageRow, OutboxItem,
@@ -211,6 +212,8 @@ export function createDemo(): MailApi & { update: any } {
     setAvatar: async () => {},
     emojiPanel: async () => {},
     folderMenu: async () => null,
+    checkRecipients: async (list) => list.filter((a) => a === 'maria@studio-nortn.gr').map((address) => ({ address, like: 'maria@studio-north.gr' })),
+    diskLock: async () => 'unknown', openDiskLock: async () => {},
     popMenu: async () => null,
     createFolder: async (accountId, parentId, name) => { const p = folders.find((f) => f.id === parentId); folders.push({ id: uid(), accountId, path: p ? `${p.path}/${name}` : name, name, role: null, unread: 0, total: 0, depth: p ? p.depth + 1 : 0 }); emit({ type: 'folders', accountId }) },
     renameFolder: async (id, name) => { const f = folders.find((x) => x.id === id); if (f) { f.name = name; emit({ type: 'folders', accountId: f.accountId }) } },
@@ -251,9 +254,12 @@ export function createDemo(): MailApi & { update: any } {
     thread: async (key) => msgs.filter((m) => (m.threadId === key || m.id === key) && !pendingHas(m.id)).sort((a, b) => a.date - b.date).map((m) => row(m)),
     message: async (id) => { const m = msgs.find((x) => x.id === id); if (!m) throw new Error('not found'); if (!m.seen) { m.seen = true; recount(); setTimeout(() => changed(m.accountId), 0) } return full(m) },
     search: async (q, accountId) => {
-      const t = q.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-      const n = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-      return msgs.filter((m) => (!accountId || m.accountId === accountId) && !pendingHas(m.id) && t.split(/\s+/).every((w) => n(`${m.subject} ${m.fromName} ${m.fromEmail} ${snippet(m.html)}`).includes(w)))
+      const n = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ς/g, 'σ')
+      const ask = readQuery(q)
+      if (!ask.words.length && !filtered(ask)) return []
+      return msgs.filter((m) => (!accountId || m.accountId === accountId) && !pendingHas(m.id) && ask.words.every((w) => n(`${m.subject} ${m.fromName} ${m.fromEmail} ${snippet(m.html)}`).includes(n(w)))
+        && ask.from.every((w) => n(`${m.fromName} ${m.fromEmail}`).includes(w)) && ask.subject.every((w) => n(m.subject).includes(w)) && (!ask.file || row(m).hasAttachments) && (!ask.unread || !m.seen) && (!ask.starred || m.flagged)
+        && (!ask.after || m.date >= ask.after) && (!ask.before || m.date < ask.before))
         .sort((a, b) => b.date - a.date).map((m) => ({ ...row(m), threadId: null }))
     },
     contacts: async (q) => {

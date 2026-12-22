@@ -7,6 +7,8 @@ import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo,
 import type { Account, Action, Folder, ListFilter, ListScope, ListSort, MessageFull, MessageRow, OutboxItem, PromoCount, RoarProject, Rule, Settings, SwipeAction } from '../shared/api'
 import { syncLanguage, t, when, type Key } from './i18n'
 import { ICON_NAMES, Icon, folderIcon, iconPng } from './components/Icon'
+import { Palette, type Go } from './components/Palette'
+import { SETTINGS_INDEX } from './settingsIndex'
 import { arrive, leave } from './motion'
 import { AddAccount } from './components/AddAccount'
 import { Viewer, initials, tint, type ComposeKind } from './components/Viewer'
@@ -68,13 +70,15 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<MessageRow[] | null>(null)
   const [searching, setSearching] = useState(false)
+  // ⌘K: go anywhere (Palette.tsx)
+  const [going, setGoing] = useState(false)
   // the calendar and sort pop-overs of the filter bar
   const [pop, setPop] = useState<'day' | 'sort' | null>(null)
   const [dayPick, setDayPick] = useState('')
   const [adding, setAdding] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Settings opened at a page (Make a Rule from This Sender: Rules, with the rule started)
-  const [settingsAt, setSettingsAt] = useState<{ page: Page; rule?: Rule } | null>(null)
+  const [settingsAt, setSettingsAt] = useState<{ page: Page; rule?: Rule; tab?: string; find?: string } | null>(null)
   const [compose, setCompose] = useState<ComposeSeed | null>(null)
   const [moving, setMoving] = useState<{ accountId: string; ids: string[]; exclude?: string; many?: boolean } | null>(null)
   const [snoozing, setSnoozing] = useState<string[] | null>(null)
@@ -327,6 +331,34 @@ export default function App() {
   }, [query, scope.accountId, prefs.onlineSearch, searchTick])
 
   const list = results ?? rows
+  // the disk of this Mac is not locked: said once (22 Dec 2026), then it stands in Settings > Privacy
+  useEffect(() => {
+    if (!accounts?.length || localStorage.getItem('roarmail.disk-told')) return
+    const h = setTimeout(() => api.diskLock?.().then((d) => {
+      if (d !== 'off') return
+      localStorage.setItem('roarmail.disk-told', '1')
+      flash({ text: t.dl_off, ms: 12000 })
+    }).catch(() => {}), 15e3)
+    return () => clearTimeout(h)
+  }, [!!accounts?.length])
+  // every place ⌘K knows: what is done most, the folders and accounts, then every setting by name
+  const places = (): Go[] => {
+    const set = (page: Page, tab = '', find = '') => { setSettingsAt({ page, tab, find }); setSettingsOpen(true) }
+    const box = (role: string, label: string, icon: string): Go => ({ id: `b:${role}`, label, icon, run: () => setScope((s) => ({ accountId: s.accountId, role: role as ListScope['role'] })) })
+    return [
+      { id: 'new', label: t.compose, side: 'C', icon: 'newmail', run: () => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId }) },
+      box('inbox', t.k_inbox, 'inbox'), box('sent', t.k_sent, 'sent'), box('drafts', t.k_drafts, 'drafts'), box('archive', t.k_archive, 'archive'), box('trash', t.k_trash, 'trash'), box('spam', t.k_junk, 'spam'),
+      { id: 'refresh', label: t.k_check, icon: 'refresh', run: () => { api.refresh() } },
+      { id: 'settings', label: t.settings, icon: 'gear', run: () => set('general') },
+      { id: 'contacts', label: t.k_contacts, icon: 'person', run: () => setContactsAt('') }, { id: 'files', label: t.k_files, icon: 'clip', run: () => setFilesOpen(true) },
+      { id: 'mode', label: document.documentElement.dataset.mode === 'dark' ? t.k_light : t.k_dark, icon: document.documentElement.dataset.mode === 'dark' ? 'sun' : 'moon', words: t.dayNight,
+        run: () => { const appearance = document.documentElement.dataset.mode === 'dark' ? 'light' as const : 'dark' as const; api.setSetting('appearance', appearance); setPrefs((p) => { const n = { ...p, appearance }; applyLook(n); return n }) } },
+      { id: 'a:all', label: t.allAccounts, icon: 'all', run: () => setScope({ accountId: 'all', role: 'inbox' }) },
+      ...(accounts || []).map((a) => ({ id: `a:${a.id}`, label: a.description || a.displayName || a.email, side: a.email, icon: 'inbox', run: () => setScope({ accountId: a.id, role: 'inbox' }) })),
+      ...folders.filter((f) => !f.role && f.id && !f.id.startsWith('all:')).map((f) => ({ id: `f:${f.id}`, label: f.name, side: t.k_folder, icon: 'folder', run: () => setScope({ accountId: f.accountId, folderId: f.id }) })),
+      ...SETTINGS_INDEX.map((s, i) => ({ id: `s:${i}`, label: s.label, side: t.settings, icon: 'gear', run: () => set(s.page, s.tab, s.label) })),
+    ]
+  }
   // new mail in the same list (or rows back from Undo) drops in; another folder brings its whole list in instead
   const listKey = `${scope.accountId}|${scope.role || ''}|${scope.folderId || ''}|${scope.filter || ''}|${scope.person || ''}|${scope.project || ''}|${results ? 'found' : ''}`
   const shown = useRef<{ key: string; keys: Set<string> }>({ key: '', keys: new Set() })
@@ -760,7 +792,10 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
-      if (compose || adding || moving || snoozing || roar || settingsOpen || folderAsk || showScheduled || el.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(el.tagName)) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyK' || e.key === 'k') && !el.isContentEditable && !(compose && prefs.composeIn !== 'pane') && !adding && !moving && !settingsOpen) {
+        e.preventDefault(); setGoing((v) => !v); return
+      }
+      if (going || compose || adding || moving || snoozing || roar || settingsOpen || folderAsk || showScheduled || el.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(el.tagName)) {
         if (e.key === 'Escape' && el === searchRef.current) { closeSearch(); searchRef.current?.blur() }
         return
       }
@@ -1068,6 +1103,12 @@ export default function App() {
             </label>
             {auraHead && <button className="tool new-plus" title={`${t.compose} (C)`} onClick={() => setCompose({ kind: 'new', accountId: scope.accountId === 'all' ? undefined : scope.accountId })}><Icon name="plus" size={15} /><span>{t.newShort}</span></button>}
           </div>)}
+          {/* the search's filters, one press each; what they write can be typed too (query.ts) */}
+          {(searchOpen || query) && (
+            <div className="search-tips">
+              {SEARCH_TIPS.map((k) => <button key={k} type="button" className="chip" onMouseDown={(e) => e.preventDefault()} onClick={() => { setQuery((v) => `${v.trim()}${v.trim() ? ' ' : ''}${t[k]}${/:$/.test(t[k] as string) ? '' : ' '}`); searchRef.current?.focus() }}>{t[k] as string}</button>)}
+            </div>
+          )}
           {!results && (auraHead || !searchOpen) && (<>
             <div className="filters" ref={filterSwipe.ref}>
               <div className="pill-group lens filter-lens" ref={(el) => { filterLens.current = el; filterOrder(el) }}>
@@ -1165,7 +1206,7 @@ export default function App() {
           <span style={{ transform: `rotate(${pull * 3}deg)`, opacity: pulled && !pull ? 1 : Math.min(1, pull / PULL_AT) }}><Icon name="refresh" size={18} /></span>
         </div>
         {/* a new folder, account or filter brings its rows in again, one after another (RoarMe's stagger) */}
-        <div className="rows" key={listKey} onMouseDown={band.start} onPointerDown={seamDown} onPointerMove={seamHover}>
+        <div className="rows" key={listKey} role="listbox" aria-multiselectable tabIndex={0} aria-label={title} aria-activedescendant={current ? `m-${keyOf(current)}` : undefined} onMouseDown={band.start} onPointerDown={seamDown} onPointerMove={seamHover}>
           {band.box && <div className="rbband" style={band.box} />}
           {list.map((r) => (
             <Row key={keyOf(r)} r={r} pic={accounts.find((a) => a.email.toLowerCase() === r.fromEmail)?.avatar || senderPic(r.fromEmail)} on={selected.includes(keyOf(r))}
@@ -1268,8 +1309,9 @@ export default function App() {
       )}
       {snoozing && <TimePicker title={t.snoozeUntil} aside onClose={() => setSnoozing(null)} onPick={(at) => { const keys = snoozing; setSnoozing(null); doSnooze(keys, at) }} />}
       {compose && prefs.composeIn !== 'pane' && <Composer seed={compose} accounts={accounts} onClose={(saved) => { setCompose(null); if (saved) flash({ text: t.draftSaved, ms: 2600 }) }} onSent={sent} />}
+      {going && <Palette places={places()} onClose={() => setGoing(false)} search={(q) => { setSearchOpen(true); setQuery(q) }} person={(a) => setScope({ accountId: 'all', person: a.address })} />}
       {toast && (
-        <div className="toast">
+        <div className="toast" role="status">
           <span>{toast.text}</span>
           {toast.undo && <button className="link" onClick={() => { toast.undo!(); setToast(null) }}>{t.undo}</button>}
         </div>
@@ -1288,6 +1330,9 @@ interface RowActs {
 const sameRow = (a: MessageRow, b: MessageRow) => a === b || (a.id === b.id && a.seen === b.seen && a.flagged === b.flagged && a.answered === b.answered && a.date === b.date
   && a.count === b.count && a.subject === b.subject && a.snippet === b.snippet && a.fromName === b.fromName && a.hasAttachments === b.hasAttachments && a.ids.length === b.ids.length)
 // the account's colour, not the account object: accounts are read again on every count change, and every row drew again
+/** the filters offered under the search */
+const SEARCH_TIPS = ['q_from', 'q_file', 'q_unread', 'q_star', 'q_before', 'q_after'] as const
+
 const Row = memo(RowView, (a, b) => a.on === b.on && a.multi === b.multi && a.pic === b.pic && a.acc?.color === b.acc?.color && a.prefs === b.prefs && sameRow(a.r, b.r))
 
 function RowView({ r, pic, on, multi, acc, prefs, acts }: { r: MessageRow; pic: string | null; on: boolean; multi: boolean; acc?: Account; prefs: Settings; acts: { current: RowActs } }) {
@@ -1325,7 +1370,8 @@ function RowView({ r, pic, on, multi, acc, prefs, acts }: { r: MessageRow; pic: 
   const armed = Math.abs(dx) >= LIMIT && side !== 'none'
 
   return (
-    <div className={`swipe ${dx ? 'moving' : ''}`} data-k={keyOf(r)} onWheel={onWheel} draggable onDragStart={onDrag} onDragEnd={onDragEnd}>
+    <div className={`swipe ${dx ? 'moving' : ''}`} data-k={keyOf(r)} onWheel={onWheel} draggable onDragStart={onDrag} onDragEnd={onDragEnd}
+      role="option" id={`m-${keyOf(r)}`} aria-selected={on} aria-label={`${r.seen ? '' : `${t.k_unread}. `}${r.fromName || r.fromEmail}. ${r.subject || t.noSubject}. ${when(r.date)}`}>
       {dx !== 0 && (
         <div className={`swipe-under ${side} ${armed ? 'armed' : ''} ${dx < 0 ? 'left' : 'right'}`}>
           <Icon name={side === 'archive' ? 'archive' : side === 'trash' ? 'trash' : side === 'flag' ? 'star' : 'dot'} size={18} />
@@ -1353,13 +1399,13 @@ function RowView({ r, pic, on, multi, acc, prefs, acts }: { r: MessageRow; pic: 
           {prefs.listSubject !== false && prefs.previewLines > 0 && <div className="snip muted" style={{ WebkitLineClamp: prefs.previewLines }}>{r.snippet}</div>}
         </div>
         {/* the account's colour is a thin ring round the picture (Alex, 12 Dec 2026, B), not a bar at the side */}
-        <div className="quick" onClick={(e) => e.stopPropagation()}>
-          <button title={r.seen ? t.markUnread : t.markRead} onClick={() => onAct(r.seen ? 'unseen' : 'seen')}><Icon name="dot" size={15} filled={!r.seen} /></button>
-          <button title={r.flagged ? t.unflag : t.flag} onClick={() => onAct(r.flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={r.flagged} /></button>
-          <button title={t.moveTo} onClick={() => onMove()}><Icon name="folder" size={15} /></button>
+        <div className="quick" aria-hidden onClick={(e) => e.stopPropagation()}>
+          <button tabIndex={-1} title={r.seen ? t.markUnread : t.markRead} onClick={() => onAct(r.seen ? 'unseen' : 'seen')}><Icon name="dot" size={15} filled={!r.seen} /></button>
+          <button tabIndex={-1} title={r.flagged ? t.unflag : t.flag} onClick={() => onAct(r.flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={r.flagged} /></button>
+          <button tabIndex={-1} title={t.moveTo} onClick={() => onMove()}><Icon name="folder" size={15} /></button>
           {/* Block sender in place of Archive and Snooze (Alex, 29 Oct): blocks, and the message goes to Junk (2 Nov) */}
-          {r.fromEmail && <button title={t.blockSender} onClick={() => onBlock()}><Icon name="block" size={15} /></button>}
-          <button title={t.trashIt} onClick={() => onAct('trash')}><Icon name="trash" size={15} /></button>
+          {r.fromEmail && <button tabIndex={-1} title={t.blockSender} onClick={() => onBlock()}><Icon name="block" size={15} /></button>}
+          <button tabIndex={-1} title={t.trashIt} onClick={() => onAct('trash')}><Icon name="trash" size={15} /></button>
         </div>
       </div>
     </div>

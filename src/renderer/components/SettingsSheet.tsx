@@ -10,6 +10,7 @@ import { ACCENTS, FONTS, TEXT_SIZES, applyLook, fontStack, revealFrom, useLens }
 import { useSwipeTabs } from '../swipe'
 import { NEW_MAIL_SOUNDS, playNewMail } from '../sounds'
 import { Icon } from './Icon'
+import { SETTINGS_INDEX, findIn, type SettingAt } from '../settingsIndex'
 import { MoveSetup } from './MoveSetup'
 import { RoarMeAccount } from './RoarMe'
 import { RulesPage } from './Rules'
@@ -39,10 +40,16 @@ type Set = <K extends keyof Settings>(k: K, v: Settings[K], e?: MouseEvent) => v
 export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }: {
   accounts: Account[]; onAddAccount: () => void; onClose: () => void; onLook: (s: Settings) => void
   /** open at this page (Make a Rule from This Sender opens Rules with the rule started) */
-  start?: { page: Page; rule?: Rule } | null
+  start?: { page: Page; rule?: Rule; tab?: string; find?: string } | null
 }) {
   // Rules are a tab of Mail since 3 Nov 2026: a start at 'rules' opens Mail on it
   const [page, setPage] = useState<Page>(start?.page === 'rules' ? 'mail' : start?.page || 'general')
+  // the search over the pages, and the setting it goes to: its page and tab open and its line lights up for a moment
+  const [q, setQ] = useState('')
+  const [go, setGo] = useState<{ n: number; tab: string; find: string }>({ n: 0, tab: start?.tab || '', find: start?.find || '' })
+  const body = useRef<HTMLDivElement>(null)
+  const hits = findIn(q, SETTINGS_INDEX, (x) => `${x.label} ${title(x.page)}`).slice(0, 12)
+  const goTo = (x: SettingAt) => { setPage(x.page); setGo((g) => ({ n: g.n + 1, tab: x.tab, find: x.label })) }
   const [sigs, setSigs] = useState<Signature[]>([])
   const [prefs, setPrefs] = useState<Settings | null>(null)
   const nav = useLens<HTMLDivElement>(page)
@@ -51,6 +58,21 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
   const upd = useUpdate()
   const loadSigs = () => window.roarmail.signatures().then(setSigs)
   useEffect(() => { loadSigs(); window.roarmail.settings().then(setPrefs) }, [])
+
+  useEffect(() => {
+    if (!go.find || !prefs) return
+    let tries = 0, off: ReturnType<typeof setTimeout>
+    const look = () => {
+      const el = [...(body.current?.querySelectorAll<HTMLElement>('b, .set-label, h4, button') || [])].find((x) => (x.firstChild?.textContent || '').trim() === go.find || x.textContent?.trim() === go.find)
+      if (!el) { if (++tries < 12) off = setTimeout(look, 80); return }
+      const line = el.closest<HTMLElement>('.toggle, .set-row, .set-sec') || el
+      line.scrollIntoView({ block: 'center' })
+      line.classList.add('set-found')
+      off = setTimeout(() => line.classList.remove('set-found'), 1900)
+    }
+    off = setTimeout(look, 60)
+    return () => clearTimeout(off)
+  }, [go.n, !!prefs])
 
   // one way to change a setting, for every page: kept, applied to the look, told to the window
   // two changes in one go (Waiting for a reply and the All accounts list) both land: each builds on the last
@@ -82,11 +104,20 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
       <div className="sheet settings" ref={pages.ref}>
         <nav className="set-side">
           <div className="set-brand"><b>ROAR</b><i>MAIL</i></div>
-          <div className="set-list list-lens lens" ref={nav}>
+          <label className="search set-search"><Icon name="search" size={14} /><input value={q} placeholder={t.search} aria-label={t.st_find} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) goTo(hits[0]); if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }} />
+            {q && <button type="button" title={t.cancel} onClick={() => setQ('')}><Icon name="close" size={12} /></button>}</label>
+          {q.trim() && (
+            <div className="set-hits">
+              {hits.map((x) => <button key={`${x.page}${x.label}`} className={go.find === x.label ? 'on' : ''} onClick={() => goTo(x)}><b>{x.label}</b><small className="muted">{title(x.page)}</small></button>)}
+              {!hits.length && <p className="muted small">{t.noResults}</p>}
+            </div>
+          )}
+          <div className="set-list list-lens lens" ref={nav} hidden={!!q.trim()}>
             {GROUPS.map(([h, list], gi) => [
               <div key={`h${gi}`} className={`set-gh ${h ? '' : 'blank'}`}>{h ? t[h] as string : ''}</div>,
               ...list.map(([k, icon]) => (
-                <button key={k} className={`set-nav ${page === k ? 'on' : ''}`} onClick={() => setPage(k)}>
+                <button key={k} className={`set-nav ${page === k ? 'on' : ''}`} onClick={() => { setPage(k); setGo((g) => ({ n: g.n, tab: '', find: '' })) }}>
                   <Icon name={icon} size={16} />
                   <span className="grow ellipsis">{title(k)}</span>
                   <span className="set-val">{value(k)}</span>
@@ -100,19 +131,19 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
             <div className="set-titles"><h2>{title(page)}</h2><p className="set-intro">{t[`pd_${page}` as Key] as string}</p></div>
             <button className="tool" onClick={onClose} title={t.done}><Icon name="close" /></button>
           </div>
-          <div className="settings-body">
+          <div className="settings-body" ref={body} key={go.n}>
             {page === 'accounts' && <Accounts accounts={accounts} sigs={sigs} onAdd={onAddAccount} />}
-            {page === 'writing' && prefs && <Tabs tabs={[['sending', t.sec_sending], ['signatures', title2('signatures')], ['templates', title2('templates')]]}>
+            {page === 'writing' && prefs && <Tabs start={go.tab} tabs={[['sending', t.sec_sending], ['signatures', title2('signatures')], ['templates', title2('templates')]]}>
               {(k) => k === 'sending' ? <div className="stack"><Sending s={prefs} set={set} /></div> : k === 'signatures' ? <Signatures sigs={sigs} reload={loadSigs} /> : <TemplatesPage />}
             </Tabs>}
             {prefs && page === 'notify' && <div className="stack"><Notify s={prefs} set={set} /></div>}
 
             {prefs && page === 'general' && <General s={prefs} set={set} />}
             {prefs && page === 'roar' && <RoarAccountPage s={prefs} set={set} />}
-            {prefs && page === 'mail' && <Tabs start={start?.page === 'rules' ? 'rules' : undefined} tabs={[['reading', title2('reading')], ['rules', title2('rules')]]}>
+            {prefs && page === 'mail' && <Tabs start={go.tab || (start?.page === 'rules' ? 'rules' : undefined)} tabs={[['reading', title2('reading')], ['rules', title2('rules')]]}>
               {(k) => k === 'rules' ? <RulesPage accounts={accounts} seed={start?.page === 'rules' ? start.rule : null} /> : <Mail s={prefs} set={set} />}
             </Tabs>}
-            {prefs && page === 'look' && <Tabs tabs={[['theme', title2('theme')], ['list', title2('list')], ['fonts', title2('fonts')]]}>
+            {prefs && page === 'look' && <Tabs start={go.tab} tabs={[['theme', title2('theme')], ['list', title2('list')], ['fonts', title2('fonts')]]}>
               {(k) => k === 'theme' ? <Theme s={prefs} set={set} /> : k === 'list' ? <ListPage s={prefs} set={set} /> : <Fonts s={prefs} set={set} />}
             </Tabs>}
             {prefs && page === 'privacy' && <Privacy s={prefs} set={set} />}
@@ -409,7 +440,7 @@ function Shortcuts() {
   const rows: [string, Key][] = [
     ['C', 'compose'], ['R', 'reply'], ['A', 'replyAll'], ['F', 'forward'], ['E', 'archiveIt'], ['#', 'trashIt'], ['M', 'moveTo'],
     ['B', 'snoozeIt'], ['S', 'flag'], ['U', 'markUnread'], ['Z', 'undo'], ['/', 'search'], ['J / ↓', 'nextMsg'], ['K / ↑', 'prevMsg'],
-    ['⌘A', 'selectAll'], ['⌘↵', 'send'], ['Esc', 'cancel'],
+    ['⌘K', 'k_title'], ['⌘A', 'selectAll'], ['⌘↵', 'send'], ['Esc', 'cancel'],
   ]
   return (
     <div className="keys">
@@ -999,7 +1030,9 @@ function CloudMail() {
 function Privacy({ s, set }: { s: Settings; set: Set }) {
   const [lock, setLock] = useState<LockState | null>(null)
   const [blocked, setBlocked] = useState<BlockItem[]>([])
+  const [disk, setDisk] = useState('unknown')
   useEffect(() => {
+    window.roarmail.diskLock?.().then(setDisk).catch(() => {})
     window.roarmail.lockState().then(setLock)
     window.roarmail.blockList().then(setBlocked)
   }, [])
@@ -1013,6 +1046,13 @@ function Privacy({ s, set }: { s: Settings; set: Set }) {
         <Toggle label={t.blockTrackersShort} hint={t.blockTrackers} on={s.blockTrackers || s.privacyMode} disabled={s.privacyMode} set={(v) => set('blockTrackers', v)} />
         <Toggle label={t.stripTrackingShort} hint={t.stripTracking} on={s.stripTracking || s.privacyMode} disabled={s.privacyMode} set={(v) => set('stripTracking', v)} />
       </Group>
+      {disk !== 'unknown' && (
+        <Group title={t.dl_title}>
+          <Line label={disk === 'on' ? t.dl_on : t.dl_offShort} hint={disk === 'on' ? t.dl_onHint : t.dl_offHint}>
+            {disk === 'off' && <button className="pill small" onClick={() => window.roarmail.openDiskLock()}>{t.dl_open}</button>}
+          </Line>
+        </Group>
+      )}
       <Group title={t.sec_lock} note={lock && !lock.available ? t.lockUnavailable : undefined}>
         <Toggle label={t.appLock} disabled={!lock?.available} on={!!(s.lock && lock?.available)} set={(v) => set('lock', v)} />
         {lock?.available && s.lock && (

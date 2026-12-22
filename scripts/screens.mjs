@@ -88,6 +88,41 @@ await run(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 
 check('E archives with a Greek keyboard', await count() === n - 1, [n, await count()])
 await run(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', bubbles: true }))); await rest(900)
 check('and with a Latin one', await count() === n - 2, [n, await count()])
+// 1.0.16: a conversation is one card, small words by day read well, ⌘K, the search's filters, every setting found by name
+await open('', 1500)
+await run(() => { document.querySelectorAll('.rows .msg')[0].click() }); await rest(700)
+const card = await run(() => { const r = [...document.querySelectorAll('.read > .subject, .read > .folded, .read > .card > .head')].map((e) => e.getBoundingClientRect()); return r.slice(1).map((x, i) => [Math.round(x.top - r[i].bottom), Math.round(x.left - r[i].left), Math.round(x.right - r[i].right)]) })
+check('a conversation is one card', card.length >= 2 && card.every((g) => g.every((v) => v === 0)), card)
+const grey = await run(() => {
+  const c = getComputedStyle(document.querySelector('.rows .snip')).color.match(/[\d.]+/g).map(Number), a = c[3] ?? 1
+  const l = (v) => { const [r, g, b] = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const bg = [243, 244, 246]
+  return (l(bg) + 0.05) / (l(bg.map((x, i) => c[i] * a + x * (1 - a))) + 0.05)
+})
+check('small grey words by day read at 4.5 or more', grey >= 4.5, grey)
+const key = (k, code, more = {}) => run((k, code, more) => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, code, bubbles: true, cancelable: true, ...more })) }, k, code, more)
+await key('κ', 'KeyK', { metaKey: true }); await rest(300)
+check('⌘K opens, with a Greek keyboard too', await run(() => document.querySelectorAll('.palette-list button').length > 4))
+await key('Escape', 'Escape'); await rest(200)
+check('and Escape closes it', await run(() => !document.querySelector('.palette')))
+await key('/', 'Slash'); await rest(300)
+await run(() => document.querySelectorAll('.search-tips .chip')[1].click()); await rest(500)
+check('the search keeps to mail with files', await run(() => { const r = [...document.querySelectorAll('.rows .msg')]; return r.length > 0 && r.length < 6 }))
+check('the search is as tall as the bar it replaces', await run(() => Math.round(document.querySelector('.list-head').getBoundingClientRect().height)) === 88)
+await run(() => { document.querySelectorAll('style').forEach((x) => /sheet-wrap,.sheet-back/.test(x.textContent) && x.remove()); document.querySelectorAll('.rail-tools button')[4].click() }); await rest(500)
+const type = (sel, v) => run((sel, v) => { const i = document.querySelector(sel); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })) }, sel, v)
+const lost = []
+for (const letter of ['a', 'e', 'o']) {
+  await type('.settings .set-search input', letter); await rest(120)
+  const n = await run(() => document.querySelectorAll('.set-hits button').length)
+  for (let i = 0; i < n; i++) {
+    const name = await run((i) => { const b = document.querySelectorAll('.set-hits button')[i]; b.click(); return b.querySelector('b').textContent }, i)
+    let ok = false
+    for (let j = 0; j < 14 && !ok; j++) { await rest(50); ok = await run(() => !!document.querySelector('.set-found')) }
+    if (!ok) lost.push(name)
+  }
+}
+check('a setting found by name opens on its line', !lost.length, lost)
 check('no errors on the page', !errors.length, errors.slice(0, 3))
 
 child.kill(); sock.close()

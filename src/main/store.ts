@@ -3,6 +3,7 @@
 import Database from 'better-sqlite3'
 import path from 'path'
 import { app } from 'electron'
+import { blockNameKey } from './shield'
 import schema001 from './schema.sql'
 import schema002 from './schema002.sql'
 import schema003 from './schema003.sql'
@@ -49,6 +50,18 @@ export function openStore(): DB {
   }
   // the query planner learns the shape of this mailbox (cheap: a sample, and only tables that changed a lot)
   try { db.pragma('analysis_limit = 400'); db.pragma('optimize = 0x10002') } catch { /* next start */ }
+  return db
+}
+
+/** the same database, only to read from (reader.ts): it is already open and up to date in the main process */
+export function openReading(file: string): DB {
+  const db = new Database(file, { readonly: true, fileMustExist: true })
+  db.pragma('cache_size = -16000')
+  db.pragma('temp_store = MEMORY')
+  db.pragma('mmap_size = 268435456')
+  keepStatements(db)
+  db.function('fold', { deterministic: true }, (v: unknown) => (v == null ? null : fold(String(v))))
+  db.function('blockname', { deterministic: true }, (v: unknown) => blockNameKey(String(v ?? '')))
   return db
 }
 

@@ -101,7 +101,7 @@ html[data-theme='pumba'][data-mode='light'] {
   --panel-2: rgba(255, 255, 255, .97); --panel-3: #fff; --side: linear-gradient(180deg, rgba(255, 255, 255, .86), rgba(236, 238, 243, .9));
   --glass: rgba(20, 24, 34, .04); --glass-2: rgba(20, 24, 34, .08);
   --edge: rgba(20, 24, 34, .12); --edge-2: rgba(20, 24, 34, .18);
-  --text: #16181d; --muted: rgba(22, 24, 29, .55);
+  --text: #16181d; --muted: rgba(22, 24, 29, .67);
   --shadow: inset 0 1px 0 #fff, 0 26px 60px rgba(40, 30, 60, .18);
   --float: rgba(255, 255, 255, .97);
   --sel: rgba(20, 24, 34, .06); --sel-edge: rgba(20, 24, 34, .12);
@@ -1272,7 +1272,7 @@ html[data-theme='liquid'][data-mode='light'] {
   --sheen: linear-gradient(165deg, #fff, rgba(255, 255, 255, 0) 55%);
   --glass: rgba(26, 44, 84, .05); --glass-2: rgba(26, 44, 84, .09);
   --edge: rgba(26, 40, 72, .1); --edge-2: rgba(26, 40, 72, .17);
-  --text: #141922; --muted: rgba(20, 28, 44, .6);
+  --text: #141922; --muted: rgba(20, 28, 44, .68);
   --accent: #1784f0; --accent-2: #1784f0;
   --field: rgba(255, 255, 255, .72);
   --shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .6), 0 30px 70px rgba(30, 50, 100, .22);
@@ -1500,7 +1500,7 @@ html[data-theme='aura'][data-mode='light'] {
   --sheen: linear-gradient(170deg, #fff, rgba(255, 255, 255, 0) 55%);
   --glass: rgba(20, 24, 34, .05); --glass-2: rgba(20, 24, 34, .09);
   --edge: rgba(20, 24, 34, .1); --edge-2: rgba(20, 24, 34, .17);
-  --text: #16181c; --muted: rgba(22, 24, 28, .6);
+  --text: #16181c; --muted: rgba(22, 24, 28, .67);
   --accent: #d40000; --accent-2: #d40000;
   --field: rgba(255, 255, 255, .8);
   --shadow: inset 0 1px 0 #fff, 0 30px 70px rgba(30, 34, 60, .2);
@@ -1943,9 +1943,9 @@ html:root .read .card > .head .card-tools::-webkit-scrollbar { display: none; }
 html:root .read > .subject { text-align: center; padding: 11px 16px 10px; margin: 6px 0 0; font-size: 17px; line-height: 1.3;
   background: var(--glass); box-shadow: inset 1px 0 0 var(--edge), inset -1px 0 0 var(--edge), inset 0 1px 0 var(--edge); border-radius: 20px 20px 0 0; }
 html:root[data-mode='light'] .read > .subject { background: rgba(0, 0, 0, .025); box-shadow: inset 1px 0 0 rgba(0, 0, 0, .08), inset -1px 0 0 rgba(0, 0, 0, .08), inset 0 1px 0 rgba(0, 0, 0, .08); }
-html:root .read > .subject + .card > .head { border-radius: 0 0 20px 20px; margin-top: 0; position: relative; }
-html:root .read > .subject + .card > .head::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--edge); }
-html:root[data-mode='light'] .read > .subject + .card > .head::before { background: rgba(0, 0, 0, .09); }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head { border-radius: 0 0 20px 20px; margin-top: 0; position: relative; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--edge); }
+html:root[data-mode='light'] .read > :is(.subject, .folded, .sum-card) + .card > .head::before { background: rgba(0, 0, 0, .09); }
 html:root .viewer > .toolbar.view-drag { height: 6px; }
 html:root .viewer > .read { padding-top: 0; }
 html:root .read > .subject { margin-top: 0; }
@@ -1958,18 +1958,18 @@ html:root .list-head.two-rows .filters { height: 38px; padding-top: 0; box-sizin
 html:root .read > .subject { box-sizing: border-box; height: 41px; padding: 0 18px; display: flex; align-items: center; justify-content: center;
   font-size: 15.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; }
 html:root .read > .subject .count-pill { flex: none; }
-html:root .read > .subject + .card > .head { box-sizing: border-box; min-height: 41px; padding: 3px 4px 3px 8px; gap: 8px; }
-html:root .read > .subject + .card > .head .avatar { width: 30px; height: 30px; font-size: 11px; }
-html:root .read > .subject + .card > .head .who { line-height: 1.2; }
-html:root .read > .subject + .card > .head .who b { font-size: 13px; }
-html:root .read > .subject + .card > .head .head-sub, html:root .read > .subject + .card > .head .head-when { font-size: 11px; }
-html:root .read > .subject + .card > .head .card-tools .tool.small { width: 27px; height: 27px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head { box-sizing: border-box; min-height: 41px; padding: 3px 4px 3px 8px; gap: 8px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .avatar { width: 30px; height: 30px; font-size: 11px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .who { line-height: 1.2; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .who b { font-size: 13px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .head-sub, html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .head-when { font-size: 11px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .card-tools .tool.small { width: 27px; height: 27px; }
 
 /* the same room above the cards as at their sides (Alex, 12 Dec 2026): the search card 9 px from the list's top and
    sides; the mail's head card 9 px from the reader's top and sides too, aligned with the search card */
 html:root .list-head.two-rows { margin-top: 8px !important; }
 html:root .viewer > .toolbar.view-drag { height: 8px; }
-html:root .read > .subject, html:root .read > .subject + .card > .head { margin-left: calc(9px - var(--read-pad, 29px)); margin-right: calc(9px - var(--read-pad, 29px)); }
+html:root .read > .subject, html:root .read > :is(.subject, .folded, .sum-card) + .card > .head { margin-left: calc(9px - var(--read-pad, 29px)); margin-right: calc(9px - var(--read-pad, 29px)); }
 
 /* room to breathe (Alex, 12 Dec 2026): both head cards 18 px from their panel's top and sides, 88 px tall (two rows
    of 41 px under 3 px), the filter signs a little larger and closer; the mail under the head on the same 18 px sides */
@@ -1981,12 +1981,12 @@ html:root .list-head.two-rows .pill-group.filter-lens:is(:hover, :focus-within) 
 html:root .list-head.two-rows .filter-lens .tool.small { width: 32px; height: 32px; }
 html:root .list-head.two-rows .filter-lens .tool.small svg { width: 17px; height: 17px; }
 html:root .viewer > .toolbar.view-drag { height: 17px; }
-html:root .read > .subject, html:root .read > .subject + .card > .head { margin-left: 0; margin-right: 0; }
+html:root .read > .subject, html:root .read > :is(.subject, .folded, .sum-card) + .card > .head { margin-left: 0; margin-right: 0; }
 html:root .read > .subject, html:root .read > .card, html:root .read > .folded { margin-left: calc(18px - var(--read-pad, 29px)) !important; margin-right: calc(18px - var(--read-pad, 29px)) !important; }
 html:root .read > .subject { height: 44px; }
-html:root .read > .subject + .card > .head { min-height: 44px; padding: 6px 6px 6px 10px; gap: 10px; margin-bottom: 18px; }
-html:root .read > .subject + .card > .head .avatar { width: 32px; height: 32px; }
-html:root .read > .subject + .card > .head .card-tools { padding: 2px 4px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head { min-height: 44px; padding: 6px 6px 6px 10px; gap: 10px; margin-bottom: 18px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .avatar { width: 32px; height: 32px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .card-tools { padding: 2px 4px; }
 html:root .list-head.two-rows .pill-group.filter-lens,
 html:root .list-head.two-rows .pill-group.filter-lens:is(:hover, :focus-within) { justify-content: space-evenly !important; gap: 0 !important; padding: 0 4px !important; }
 html:root .list-head.two-rows .filter-lens .tool.small { width: 30px; height: 30px; flex: 0 1 30px; }
@@ -2019,12 +2019,12 @@ html:root .read .card > .head .head-grow { position: absolute; left: 50%; bottom
 html:root .read .card > .head:hover .head-grow, html:root .read .card > .head .head-grow:hover { opacity: 1; color: var(--text); }
 html:root .read .card > .head .head-grow svg { transform: rotate(90deg); transition: transform .3s cubic-bezier(.25, 1.35, .45, 1); }
 html:root .read .card.big-read > .head .head-grow svg { transform: rotate(-90deg); }
-html:root .read > .subject + .card.big-read > .head { min-height: 66px; padding: 10px 10px 12px 14px; gap: 14px; transition: min-height .3s; }
-html:root .read > .subject + .card.big-read > .head .avatar { width: 48px; height: 48px; font-size: 16px; }
-html:root .read > .subject + .card.big-read > .head .who b { font-size: 19.5px; }
-html:root .read > .subject + .card.big-read > .head .who-line { flex-wrap: wrap; row-gap: 2px; white-space: normal; }
-html:root .read > .subject + .card.big-read > .head .who-line .head-sub { flex-basis: 100%; font-size: 15px !important; white-space: nowrap; }
-html:root .read > .subject + .card.big-read > .head .head-rt > .head-when { font-size: 15px !important; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card.big-read > .head { min-height: 66px; padding: 10px 10px 12px 14px; gap: 14px; transition: min-height .3s; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card.big-read > .head .avatar { width: 48px; height: 48px; font-size: 16px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card.big-read > .head .who b { font-size: 19.5px; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card.big-read > .head .who-line { flex-wrap: wrap; row-gap: 2px; white-space: normal; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card.big-read > .head .who-line .head-sub { flex-basis: 100%; font-size: 15px !important; white-space: nowrap; }
+html:root .read > :is(.subject, .folded, .sum-card) + .card.big-read > .head .head-rt > .head-when { font-size: 15px !important; }
 /* the capsule of actions keeps its size in the big head (Alex, 12 Dec 2026: "not this to grow either") */
 
 /* a new message's window (Alex, 12 Dec 2026: "two lines, two curves at the corner"): the card stood flush with the
@@ -2044,7 +2044,7 @@ html:root .rows .msg .pick-wrap { outline: 2px solid var(--ac, transparent); out
 html:root .rows .msg .acc-bar { display: none; }
 
 /* a message's sender without a picture, the name a little larger (Alex, 12 Dec 2026) */
-html:root .read .card > .head .who b, html:root .read > .subject + .card > .head .who b { font-size: 15.5px; }
+html:root .read .card > .head .who b, html:root .read > :is(.subject, .folded, .sum-card) + .card > .head .who b { font-size: 15.5px; }
 html:root .read .folded b { font-size: 14.5px; }
 
 /* the filter bar's menus (the day, the sort…) stand over the list (Alex, 12 Dec 2026: "the menu has holes"): the list's
@@ -2087,3 +2087,92 @@ html:root iframe.body.night { background: #24282f; }
 .body-mode:hover { color: var(--text); transform: scale(1.08); }
 /* the ⋯ holds buttons now in a narrow window: as clear as the ones beside it */
 html:root .read .card > .head .card-tools [data-k='more'] svg { stroke-width: 3; opacity: 1; }
+
+/* 1.0.16 (Alex, 22 Dec 2026) ------------------------------------------------------------------------------------- */
+/* the recipients in a mail's head show only when they fit: with no room for them they fall to a line that is not seen */
+html:root .read .card:not(.big-read) > .head .who-line .head-sub { flex-wrap: wrap; height: 1.45em; line-height: 1.45; row-gap: 6px; align-content: flex-start; }
+html:root .read .card:not(.big-read) > .head .head-sub > .addr { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+html:root .read .card:not(.big-read) > .head .head-sub > .head-to { flex: 1 1 130px; max-width: max-content; }
+
+/* a conversation is one card: the subject on top, a line for each folded message, the open one's head at the foot */
+html:root .read > .folded { width: calc(100% - 2 * (18px - var(--read-pad, 29px))); box-sizing: border-box; min-height: 42px; padding: 0 16px 0 10px; border: 0; border-radius: 0 !important; position: relative;
+  background: var(--glass); box-shadow: inset 1px 0 0 var(--edge), inset -1px 0 0 var(--edge); }
+html:root[data-mode='light'] .read > .folded { background: rgba(0, 0, 0, .025); box-shadow: inset 1px 0 0 rgba(0, 0, 0, .08), inset -1px 0 0 rgba(0, 0, 0, .08); }
+html:root .read > .folded:hover { background: var(--glass-2); }
+html:root .read > .folded::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--edge); }
+html:root .read > .card + .folded { border-radius: 20px 20px 0 0 !important; box-shadow: inset 0 0 0 1px var(--edge); clip-path: inset(0 0 1px 0 round 20px 20px 0 0); }
+html:root .read > .card + .folded::before { display: none; }
+html:root .read > .folded:not(:has(+ .folded, + .card)) { border-radius: 0 0 20px 20px !important; box-shadow: inset 0 0 0 1px var(--edge); clip-path: inset(1px 0 0 0 round 0 0 20px 20px); margin-bottom: 14px; }
+html:root .read > .card + .folded:not(:has(+ .folded, + .card)) { border-radius: 20px !important; clip-path: none; }
+html:root .read > .folded > .muted.small { flex: none; }
+
+/* the conversation in a few lines: the ✦ at the subject's right end, its answer inside the same card */
+html:root .read > .subject { position: relative; }
+.sum-btn { position: absolute; right: 8px; top: 50%; translate: 0 -50%; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); cursor: pointer; transition: color .15s, background .15s; }
+.sum-btn:hover { color: var(--accent-2, var(--accent)); background: var(--glass-2); }
+.sum-btn:disabled { animation: rm-breathe 1.2s ease-in-out infinite; }
+@keyframes rm-breathe { 50% { opacity: .35; } }
+html:root .read > .subject:has(.sum-btn) { padding-left: 46px; padding-right: 46px; }
+.read > .sum-card { display: flex; gap: 10px; align-items: flex-start; position: relative; padding: 12px 10px 12px 18px; background: var(--glass); box-shadow: inset 1px 0 0 var(--edge), inset -1px 0 0 var(--edge);
+  margin-left: calc(18px - var(--read-pad, 29px)); margin-right: calc(18px - var(--read-pad, 29px)); font-size: 14px; line-height: 1.5; }
+html[data-mode='light'] .read > .sum-card { background: rgba(0, 0, 0, .025); box-shadow: inset 1px 0 0 rgba(0, 0, 0, .08), inset -1px 0 0 rgba(0, 0, 0, .08); }
+.read > .sum-card::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--edge); }
+.sum-text { flex: 1; min-width: 0; } .sum-text p { margin: 0; padding: 2px 0 2px 14px; position: relative; user-select: text; }
+.sum-text p::before { content: ''; position: absolute; left: 0; top: .8em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+
+/* a new message, the settings and every other sheet are solid: nothing of the list reads through them */
+html:root:not(.panel-window):not(.compose-window) .sheet:not(.pane) { background-color: #fbfbfd; }
+html:root[data-mode='dark']:not(.panel-window):not(.compose-window) .sheet:not(.pane) { background-color: #2a2e36; }
+
+/* the format bar on one line, its less used tools under the ⋯ */
+.fmt-more-wrap { position: relative; display: inline-flex; }
+html:root .sheet.composer .fmt-bar { overflow: visible !important; }
+.fmt-more { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; display: grid; grid-template-columns: repeat(4, 34px); gap: 4px; padding: 8px; border-radius: 14px; background: #fff; box-shadow: var(--shadow), inset 0 0 0 1px var(--edge-2); }
+html[data-mode='dark'] .fmt-more { background: #2b2f37; }
+html:root .sheet.composer .fmt-bar .fmt-more .fmt { min-width: 34px; height: 32px; }
+.sheet.composer .fmt-bar { container: fmtbar / inline-size; }
+.fmt-wide { display: contents; } .fmt-narrow { display: none; }
+@container fmtbar (max-width: 660px) { html:root .sheet.composer .fmt-bar select:nth-of-type(n) { max-width: 72px; } html:root .sheet.composer .fmt-bar > .fmt { min-width: 25px; padding: 0 2px; } html:root .sheet.composer .fmt-bar .sep { margin: 0 1px; } .fmt-wide, .fmt-wide + .sep { display: none; } .fmt-narrow { display: contents; } }
+
+html:root .sheet.composer .fmt-bar .fmt-more-wrap > .fmt svg { stroke-width: 3; }
+
+/* the two questions before sending */
+.ask-near { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin-bottom: 16px; font-size: 14px; } .ask-near p { grid-column: 1 / -1; margin-bottom: 6px !important; } .ask-near b { overflow-wrap: anywhere; user-select: text; }
+
+/* the search's filters */
+.search-tips { display: flex; gap: 6px; align-items: center; height: 41px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
+.search-tips::-webkit-scrollbar { display: none; }
+.search-tips .chip { flex: none; height: 27px; padding: 0 11px; border-radius: 999px; font-size: 12.5px; color: var(--text); background: var(--glass-2); box-shadow: inset 0 0 0 1px var(--edge); cursor: pointer; }
+.search-tips .chip:hover { background: var(--sel); }
+
+/* moving with Tab: a fine ring, never with the mouse and never on a field being written in */
+html:root.by-tab :is(button, a, [role='listbox'], [tabindex]):not(input, textarea, select, [contenteditable]):focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent) !important; outline-offset: 1px; }
+html:root.by-tab .rows:focus-visible { outline: none !important; }
+html:root .rows { outline: none; }
+html:root.by-tab .rows:focus-visible .msg.on { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: -2px; }
+
+/* ⌘K */
+.palette-back { position: fixed; inset: 0; z-index: 400; display: flex; justify-content: center; align-items: flex-start; padding: 14vh 20px 20px; background: rgba(0, 0, 0, .28); -webkit-app-region: no-drag; animation: pal-back .14s ease both; }
+.palette { width: min(560px, 100%); max-height: 62vh; display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; background: #fbfbfd; color: var(--text); box-shadow: 0 30px 80px rgba(0, 0, 0, .35), inset 0 0 0 1px var(--edge-2); animation: pal-in .2s cubic-bezier(.2, .9, .3, 1) both; }
+html[data-mode='dark'] .palette { background: #2a2e36; }
+@keyframes pal-back { from { opacity: 0; } } @keyframes pal-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .palette, .palette-back { animation: none; } } html:is([data-still], [data-lite]) :is(.palette, .palette-back) { animation: none; }
+.palette-q { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 18px; flex: none; color: var(--muted); border-bottom: 1px solid var(--edge); }
+.palette-q input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; box-shadow: none !important; }
+.palette-list { overflow-y: auto; padding: 8px; }
+.palette-list button { width: 100%; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 12px; text-align: left; color: var(--text); font-size: 14.5px; }
+.palette-list button svg { flex: none; color: var(--muted); }
+.palette-list button.on { background: var(--sel); }
+.palette-side { flex: 0 1 auto; max-width: 45%; font-size: 12.5px; color: var(--muted); }
+
+/* the search inside Settings, and the line it goes to */
+html:root .sheet .set-search { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0 10px 12px; padding: 0 10px; height: 34px; flex: none; border-radius: 12px; background: var(--field); box-shadow: inset 0 0 0 1px var(--edge); color: var(--muted); }
+html:root .sheet .set-search input { flex: 1; min-width: 0; width: auto; height: 100%; padding: 0; margin: 0; border: 0; background: none; box-shadow: none !important; color: var(--text); font-size: 13px; }
+html:root .sheet .set-search svg { flex: none; }
+.set-hits { display: grid; gap: 2px; padding: 0 10px; overflow-y: auto; min-height: 0; align-content: start; }
+.set-hits button { display: grid; gap: 1px; padding: 7px 10px; border-radius: 10px; text-align: left; color: var(--text); font-size: 13px; } .set-hits button b { font-weight: 500; } .set-hits button:hover, .set-hits button.on { background: var(--glass-2); }
+.set-list[hidden] { display: none !important; }
+.set-found { border-radius: 10px; animation: set-found 1.9s ease both; }
+@keyframes set-found { 0%, 70% { background: color-mix(in srgb, var(--accent) 16%, transparent); } }
+html:root[data-theme] .sheet .set-search input:is(:focus, :focus-visible) { box-shadow: none !important; }
+html:root .read > :is(.folded, .sum-card) + .card { padding-top: 0; border-top: 0; }

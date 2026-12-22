@@ -50,7 +50,7 @@ export const GENERAL_DEFAULTS = {
   privacyMode: false, searchConversations: false, exactSearch: false, onlineSearch: false, detectLinks: true,
   autoUpdate: true, darkRead: true, senderPictures: true, previewLines: 2, listSubject: true, glassAvatars: false, listAvatars: true, threadOrder: 'oldest',
   unifiedShown: 'inbox,snoozed,waiting,flagged,drafts,sent,archive,all,spam,trash', unifiedOrder: '', accountOrder: '',
-  promosApart: true, learnQuiet: true, junkDanger: true, shareBlocks: true, syncSetup: true, aiProvider: 'roar', aiClaudeModel: '', aiOpenaiModel: '', aiConsent: false, waitingOn: false,
+  promosApart: true, learnQuiet: true, junkDanger: true, shareBlocks: true, syncSetup: true, aiProvider: 'roar', aiClaudeModel: '', aiOpenaiModel: '', aiConsent: false, aiConsentThread: false, waitingOn: false,
 } as const satisfies Partial<Settings>
 
 /** a font setting as CSS: one of FONTS, or a font installed on this computer ('local:<family>') */
@@ -175,6 +175,11 @@ window.addEventListener('resize', () => {
   clearTimeout(sizing)
   sizing = setTimeout(() => document.documentElement.classList.remove('win-resizing'), 160)
 }, { passive: true })
+
+// where you are while moving with Tab (22 Dec 2026): a fine ring, only on that road; any press of the mouse puts it away, and
+// a field being written in never has one (Alex, 4 Dec: "no ring round what is chosen, only the cursor")
+window.addEventListener('keydown', (e) => { if (e.key === 'Tab') document.documentElement.classList.add('by-tab') }, true)
+window.addEventListener('pointerdown', () => document.documentElement.classList.remove('by-tab'), true)
 
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
   || document.documentElement.dataset.still === '1' || document.documentElement.dataset.lite === '1'
