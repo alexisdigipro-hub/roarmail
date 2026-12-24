@@ -310,7 +310,7 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
       <header className="head" onClick={onFold} style={{ cursor: onFold ? 'pointer' : undefined }} onContextMenu={(e) => moreMenu(e)}>
         {/* no sender picture in a message (Alex, 12 Dec 2026): the name alone, a little larger */}
         <div className="who">
-          <div className="who-line" title={`${m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail}\n${t.to}: ${people(m.to)}${m.cc.length ? `\n${t.cc}: ${people(m.cc)}` : ''}`}><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover>
+          <div className="who-line" title={big ? undefined : `${m.fromName ? `${m.fromName} <${m.fromEmail}>` : m.fromEmail}\n${t.to}: ${people(m.to)}${m.cc.length ? `\n${t.cc}: ${people(m.cc)}` : ''}`}><SenderHover email={m.fromEmail} name={m.fromName} pictures={prefs.senderPictures} onOpen={onContact} onWrite={onWriteTo}><b className="addr-name" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromName || m.fromEmail}</b></SenderHover>
             {/* the addresses on the name's line (Alex, 12 Dec 2026), the date over at the right */}
             <span className="head-sub">{m.fromName && <button type="button" className="addr" onClick={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })} onContextMenu={(e) => personMenu(e, { name: m.fromName, address: m.fromEmail })}>{m.fromEmail}</button>}
               <span className="head-to"><Icon name="forward" size={11} /> {chips(m.to)}{m.cc.length > 0 && <> · {t.cc}: {chips(m.cc)}</>}</span></span>
@@ -344,6 +344,17 @@ function MessageCard({ id, accounts, prefs, isLast, onLoaded, onFold, onCompose,
           <button data-k="more" className="tool small" title={t.mm_more} onClick={(e) => moreMenu(e)}><Icon name="more" size={16} /></button>
         </div>
         </div>
+        {/* the big head names everyone, each with their address, on as many lines as it takes (Alex, 24 Dec 2026) */}
+        {big && (
+          <div className="head-all" onClick={(e) => e.stopPropagation()}>
+            {([[t.to, m.to], [t.cc, m.cc]] as [string, Address[]][]).filter(([, l]) => l.length).map(([label, l]) => (
+              <div className="head-all-row" key={label}><span className="head-all-k">{label}:</span>
+                <div className="head-all-l">{l.map((a, i) => (
+                  <button type="button" className="addr" key={a.address + i} onClick={(e) => personMenu(e, a)} onContextMenu={(e) => personMenu(e, a)}>
+                    {a.name && a.name !== a.address && <b>{a.name}</b>}<span>{a.address}</span></button>))}</div></div>
+            ))}
+          </div>
+        )}
         <button type="button" className="head-grow" title={big ? t.readSmaller : t.readBigger} aria-label={big ? t.readSmaller : t.readBigger}
           onClick={(e) => { e.stopPropagation(); setBig(!big) }}><Icon name="chevron" size={12} /></button>
       </header>

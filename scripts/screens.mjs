@@ -92,6 +92,16 @@ check('and with a Latin one', await count() === n - 2, [n, await count()])
 await open('', 1500)
 await run(() => { document.querySelectorAll('.rows .msg')[0].click() }); await rest(700)
 const card = await run(() => { const r = [...document.querySelectorAll('.read > .subject, .read > .folded, .read > .card > .head')].map((e) => e.getBoundingClientRect()); return r.slice(1).map((x, i) => [Math.round(x.top - r[i].bottom), Math.round(x.left - r[i].left), Math.round(x.right - r[i].right)]) })
+for (const w of [900, 1500]) {
+  await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 800, deviceScaleFactor: 1, mobile: false })
+  await run(() => { [...document.querySelectorAll('.head-grow')].pop().click() }); await rest(400)
+  const all = await run(() => {
+    const h = [...document.querySelectorAll('.read .head')].pop(), r = h.getBoundingClientRect()
+    return [...h.querySelectorAll('.head-all .addr')].map((a) => { const x = a.getBoundingClientRect(); return [a.textContent, x.width > 40 && x.right <= r.right && x.bottom <= r.bottom && a.scrollWidth <= a.clientWidth + 1] })
+  })
+  check(`${w}: the arrow shows every recipient whole`, all.length === 4 && all.every(([a, ok]) => ok && /@/.test(a)), all)
+  await run(() => { [...document.querySelectorAll('.head-grow')].pop().click() }); await rest(300)
+}
 check('a conversation is one card', card.length >= 2 && card.every((g) => g.every((v) => v === 0)), card)
 const grey = await run(() => {
   const c = getComputedStyle(document.querySelector('.rows .snip')).color.match(/[\d.]+/g).map(Number), a = c[3] ?? 1

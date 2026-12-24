@@ -2176,3 +2176,16 @@ html:root .sheet .set-search svg { flex: none; }
 @keyframes set-found { 0%, 70% { background: color-mix(in srgb, var(--accent) 16%, transparent); } }
 html:root[data-theme] .sheet .set-search input:is(:focus, :focus-visible) { box-shadow: none !important; }
 html:root .read > :is(.folded, .sum-card) + .card { padding-top: 0; border-top: 0; }
+
+/* 1.0.17 (Alex, 24 Dec 2026: "it hides the addresses, find a way to show them"): the arrow's big head lists every
+   recipient with their address under the sender, the whole width, as many lines as they need */
+html:root .read .card.big-read > .head { flex-wrap: wrap !important; }
+html:root .read .card.big-read > .head .head-sub > .head-to { display: none; }
+html:root .read .card.big-read > .head .head-sub > .addr { flex: 0 1 auto; min-width: 0; overflow: visible; white-space: normal !important; overflow-wrap: anywhere; text-align: left; }
+.head-all { flex: 0 0 100%; min-width: 0; display: grid; gap: 6px; padding: 8px 6px 8px 0; cursor: default; font-size: 14px; border-top: 1px solid var(--edge); max-height: 38vh; overflow-y: auto; }
+.head-all-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: baseline; }
+.head-all-k { color: var(--muted); min-width: 34px; }
+.head-all-l { display: flex; flex-wrap: wrap; gap: 4px 18px; min-width: 0; }
+html:root .read .head-all .addr { display: inline-flex; flex-wrap: wrap; gap: 0 7px; max-width: 100%; text-align: left; font-size: 14px; user-select: text; overflow-wrap: anywhere; }
+html:root .read .card > .head .head-all .addr b { font-size: 14px !important; font-weight: 500; color: var(--text); }
+.head-all .addr span { color: var(--muted); }
