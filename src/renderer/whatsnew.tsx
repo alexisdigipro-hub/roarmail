@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.17',
+    date: '2026-12-24',
+    sections: [
+      { where: 'all', items: [
+        { en: 'The small arrow under a mail\'s head now shows everyone it went to, To and Cc, each with their full address.', el: 'Το βελάκι κάτω από την κεφαλή ενός mail δείχνει πια όλους τους παραλήπτες, Προς και Κοιν., με ολόκληρη τη διεύθυνσή τους.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.16',
     date: '2026-12-22',
     sections: [
