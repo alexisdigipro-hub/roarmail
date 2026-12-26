@@ -427,6 +427,10 @@ app.on('will-quit', () => {
   } catch { /* no temp folder */ }
 })
 
+// a Mac slows an app whose window is covered (App Nap), and new mail then waits until it is looked at (26 Dec 2026).
+// macOS reads this as an app starts, so it counts from the next start on; the Mac itself still sleeps as always
+if (process.platform === 'darwin') { try { systemPreferences.setUserDefault('NSAppSleepDisabled', 'boolean', true) } catch { /* not allowed here */ } }
+
 app.whenReady().then(() => {
   app.setName('RoarMail')
   // updates come first, so even a copy whose mail engine cannot start can still update itself (1 Nov 2026);
@@ -986,6 +990,7 @@ app.whenReady().then(() => {
   if (pendingLink) { const l = pendingLink; pendingLink = null; openLink(l) }
   mail.startAll()
   mail.badge()
+  app.on('browser-window-focus', () => mail.lookNow())
   powerMonitor.on('resume', () => setTimeout(() => mail.reconnectAll(), 3e3))
   // Settings > Updates > Update by itself: a downloaded update installs when RoarMail is not being used
   // (window closed or in the background and nobody at the computer for two minutes), then RoarMail opens again

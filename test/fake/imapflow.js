@@ -10,11 +10,11 @@ const head = (raw, name) => (raw.match(new RegExp(`^${name}:\\s*(.*(?:\\r?\\n[ \
 const people = (v) => v.split(/,(?![^<]*>)/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = x.match(/^(.*?)<([^>]+)>$/); return { name: (m ? m[1] : '').replace(/"/g, '').trim(), address: m ? m[2] : x } })
 function put(box, raw, flags = []) { const text = String(raw); const m = { uid: box.next++, raw: text, flags: new Set(flags), date: new Date(head(text, 'date') || Date.now()) }; box.mails.push(m); return m }
 class ImapFlow extends EventEmitter {
-  constructor(o) { super(); this.server = serverOf(o.auth.user); this.usable = true; this.namespace = { prefix: '' } }
-  async connect() {} async logout() { this.usable = false } close() { this.usable = false } async noop() {} async idle() { return true }
+  constructor(o) { super(); this.server = serverOf(o.auth.user); (this.server.lines ||= []).push(this); this.usable = true; this.namespace = { prefix: '' } }
+  async connect() {} async logout() { this.usable = false } close() { this.usable = false } async noop() { if (this.dead) await new Promise(() => {}) } async idle() { return true }
   async list() { return [...this.server.boxes.keys()].map((p) => ({ path: p, name: p, delimiter: '/', specialUse: USE[p], flags: new Set(), listed: true })) }
   async status(p) { const b = this.server.boxes.get(p); return { messages: b.mails.length, unseen: b.mails.filter((m) => !m.flags.has('\\Seen')).length, uidNext: b.next } }
-  async getMailboxLock(p) { const b = this.server.boxes.get(p); if (!b) throw new Error('no such mailbox'); this.box = b; this.mailbox = { path: p, exists: b.mails.length, uidValidity: 1n, uidNext: b.next }; return { release() {} } }
+  async getMailboxLock(p) { if (this.dead) await new Promise(() => {}); if (this.server.fail > 0) { this.server.fail--; throw new Error('Connection not available') } const b = this.server.boxes.get(p); if (!b) throw new Error('no such mailbox'); this.box = b; this.mailbox = { path: p, exists: b.mails.length, uidValidity: 1n, uidNext: b.next }; return { release() {} } }
   async mailboxOpen(p) { await this.getMailboxLock(p); return this.mailbox }
   pick(range) {
     const parts = Array.isArray(range) ? range.map(String) : String(range).split(',')

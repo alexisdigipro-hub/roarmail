@@ -27,6 +27,8 @@ A sample first (Alex, 4 Dec 2026: "every change you make you must show me"): bef
 
 Signed with Developer ID and notarized by Apple since 0.40.16 (3 Dec 2026): scripts/devid.py in desktop.yml finds the account's Developer ID Application certificate (its key is derived from the ASC_KEY_P8 secret, never stored) and hands it to electron-builder; the updater only swaps in a new app whose signature holds.
 
+New mail at once (26 Dec 2026, 1.0.19: a mail the server had showed minutes later): mail.ts checkInbox runs on the server's notice, retries after 1, 5 and 15 s and never runs twice side by side; IDLE is renewed every 4 minutes; a connection quiet for a minute is asked first if it stands (alive); lookNow checks when the app comes to the front; App Nap is off (NSAppSleepDisabled). mail-log.txt in the data folder says when each inbox was told, checked and how late a mail came: account and times only, never a word of a mail.
+
 0.34.4: new icon (the Lab's one family of icons, 10 Nov 2026). 1.0.18 (Alex, 26 Dec 2026): the envelope is as wide as RoarMe's bubble (478 of 1024), and while RoarMail is open it draws its own Dock icon (assets/dock.png, src/main/index.ts drawDock) so it stands as big as RoarMe's; keep the two alike.
 
 0.37.0 (Alex, 19 Nov 2026): swipe, slide and glass everywhere. `src/renderer/swipe.ts` `useSwipeTabs` moves between tabs

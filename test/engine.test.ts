@@ -201,3 +201,61 @@ test('an address almost like one you wrote to is noticed', async () => {
   await settle(() => post().sent.length === before + 1 && !c.mail.outbox().length, 'it goes')
   assert.deepEqual(c.mail.checkRecipients(['maria@studio-nortn.gr', 'maria@studio-north.gr']), [{ address: 'maria@studio-nortn.gr', like: 'maria@studio-north.gr' }])
 })
+
+// new mail at once (26 Dec 2026: a mail showed minutes after the server had it)
+const logOf = (dir: string) => { try { return fs.readFileSync(path.join(dir, 'mail-log.txt'), 'utf8') } catch { return '' } }
+/** an account whose live line stands, and what the server does when a mail comes */
+async function live(...subjects: string[]) {
+  const c = await withAccount(...subjects)
+  const line = () => c.mail.idle.get(c.acc.id)
+  await settle(() => line() && /live line open/.test(logOf(c.dir)), 'the live line stands')
+  await c.mail.backfillQueue
+  c.mail.retryWaits = [20, 20, 20]
+  return { ...c, line, arrive: (subject: string) => put(c.server.boxes.get('INBOX'), letter(subject)) }
+}
+
+test('new mail: the server tells of it and it shows', async () => {
+  const c = await live('Old')
+  c.arrive('Fresh'); c.line().emit('exists', {})
+  await settle(() => c.inbox().some((r) => r.subject === 'Fresh'), 'the new mail shows')
+  const log = logOf(c.dir)
+  assert.match(log, /told by the server/); assert.match(log, /1 new \(live\)/)
+  assert.ok(!/Fresh|maria|Maria/.test(log), 'nothing of the mail is in the log')
+})
+
+test('new mail: a check that fails is tried again at once, not at the next round', async () => {
+  const c = await live('Old')
+  c.arrive('Fresh'); c.server.fail = 2; c.line().emit('exists', {})
+  await settle(() => c.inbox().some((r) => r.subject === 'Fresh'), 'the new mail shows after two failures')
+  assert.equal((logOf(c.dir).match(/check failed \(live\)/g) || []).length, 2)
+})
+
+test('new mail: a connection that died without a word is replaced', async () => {
+  const c = await live('Old')
+  const worker = c.mail.worker.get(c.acc.id)
+  const alive = c.mail.alive.bind(c.mail); c.mail.alive = (x: any) => alive(x, 30)
+  worker.dead = true; c.mail.answered.delete(worker)
+  c.arrive('Fresh'); c.line().emit('exists', {})
+  await settle(() => c.inbox().some((r) => r.subject === 'Fresh'), 'the new mail shows over a new connection')
+  assert.notEqual(c.mail.worker.get(c.acc.id), worker)
+})
+
+test('new mail: with no notice at all, bringing RoarMail to the front finds it', async () => {
+  const c = await live('Old')
+  c.arrive('Fresh'); c.mail.lookNow()
+  await settle(() => c.inbox().some((r) => r.subject === 'Fresh'), 'the new mail shows')
+  c.arrive('Later'); c.mail.lookNow()
+  await new Promise((ok) => setTimeout(ok, 60))
+  assert.ok(!c.inbox().some((r) => r.subject === 'Later'), 'not again within 20 seconds')
+  c.mail.lastLook = 0; c.mail.setSetting('checkEvery', 0); c.mail.lookNow()
+  await new Promise((ok) => setTimeout(ok, 60))
+  assert.ok(!c.inbox().some((r) => r.subject === 'Later'), 'and not when mail comes only when asked')
+})
+
+test('new mail: two notices together bring each mail once', async () => {
+  const c = await live('Old')
+  c.arrive('A'); c.mail.checkInbox(c.acc.id, 'live'); c.arrive('B'); c.mail.checkInbox(c.acc.id, 'live')
+  await settle(() => c.inbox().length === 3, 'both show')
+  await settle(() => !c.mail.checking.size, 'the checks end')
+  assert.deepEqual(c.inbox().map((r) => r.subject).sort(), ['A', 'B', 'Old'])
+})
