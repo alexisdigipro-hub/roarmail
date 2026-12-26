@@ -1,4 +1,4 @@
-// RoarMail AI (Edge Function roarmail-ai, in RoarMe's Supabase project beside roarwriter-ai and roarmind-ai).
+// RoarMail AI (Edge Function roarmail-ai, in RoarMe's Supabase project beside roarwriter-ai).
 // Alex, 3 Nov 2026: a button in a new message, "tell it what to say and it writes the mail". Only a signed-in Roar Account
 // may ask, a few dozen times a day (roarmail_ai_take); the person can use their own Claude or ChatGPT key in RoarMail
 // instead, which never comes here. The app sends only what the person asked for and the message being answered, only
