@@ -96,7 +96,7 @@ const init = await mcp('initialize', { protocolVersion: '2025-06-18', capabiliti
 assert.equal(init.result.serverInfo.name, 'Roar')
 assert.equal((await call('/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + T.access_token }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).status, 202)
 const names = (await mcp('tools/list')).result.tools.map((t) => t.name)
-assert.deepEqual(names, ['mail_accounts', 'mail_folders', 'mail_list', 'mail_read', 'mail_draft', 'mail_mark', 'mail_move', 'transfers_list', 'chats_list', 'chat_read', 'chats_search', 'chat_draft', 'projects_list', 'project_read', 'project_task_add', 'project_task_update'])
+assert.deepEqual(names, ['mail_accounts', 'mail_folders', 'mail_list', 'mail_read', 'mail_draft', 'mail_mark', 'mail_move', 'transfers_list', 'chats_list', 'chat_read', 'chats_search', 'chat_draft', 'projects_list', 'project_read', 'project_task_add', 'project_task_update', 'roarlist_list', 'roarlist_read', 'roarlist_write', 'roarlist_frame', 'roarlist_script', 'roarlist_plan', 'roarlist_shot_update'])
 
 const accs = (await mcp('tools/call', { name: 'mail_accounts', arguments: {} })).result.structuredContent
 assert.equal(accs.accounts[0].inbox_unread, 3)

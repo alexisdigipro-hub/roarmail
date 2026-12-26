@@ -5,7 +5,7 @@ const json = async (r) => { try { return await r.json() } catch { return {} } }
 
 export function auth(env) {
   const base = `${env.SUPABASE_URL}/auth/v1`
-  const head = { apikey: env.SUPABASE_KEY, 'Content-Type': 'application/json' }
+  const head = { apikey: env.SUPABASE_KEY, 'Content-Type': 'application/json', 'User-Agent': 'Roar Connector for Claude' }
   return {
     async password(email, password) {
       const r = await fetch(`${base}/token?grant_type=password`, { method: 'POST', headers: head, body: JSON.stringify({ email, password }) })
@@ -14,9 +14,13 @@ export function auth(env) {
       return j
     },
     async refresh(refresh_token) {
-      const r = await fetch(`${base}/token?grant_type=refresh_token`, { method: 'POST', headers: head, body: JSON.stringify({ refresh_token }) })
+      let r
+      try {
+        r = await fetch(`${base}/token?grant_type=refresh_token`, { method: 'POST', headers: head, body: JSON.stringify({ refresh_token }) })
+      } catch (e) { console.log('refresh: network', String(e)); return { retry: true } }
       const j = await json(r)
-      if (!r.ok || !j.access_token) return null
+      if (r.status >= 500 || r.status === 429) { console.log('refresh: upstream busy', r.status); return { retry: true } }
+      if (!r.ok || !j.access_token) { console.log('refresh: session ended upstream', r.status, j.error_code || j.error || ''); return null }
       return j
     },
     /** the verified two-step factors of a signed-in person (TOTP) */
@@ -49,6 +53,12 @@ export function as(env, access) {
     /** a row written (or replaced on its key, upsert) */
     async insert(table, row, upsert = false) {
       const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}`, { method: 'POST', headers: { ...head, Prefer: `return=representation${upsert ? ',resolution=merge-duplicates' : ''}` }, body: JSON.stringify(row) })
+      if (!r.ok) await fail(r)
+      return json(r)
+    },
+    /** a file into a Storage bucket, as the signed-in person */
+    async upload(bucket, path, bytes, type) {
+      const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, { method: 'POST', headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${access}`, 'Content-Type': type, 'x-upsert': 'true', 'Cache-Control': '3600' }, body: bytes })
       if (!r.ok) await fail(r)
       return json(r)
     },

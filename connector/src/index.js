@@ -9,13 +9,14 @@ import { seal, unseal, s256 } from './crypto.js'
 import { auth, as } from './supabase.js'
 import { TOOLS as MAIL_TOOLS } from './tools.js'
 import { ROARME_TOOLS } from './tools-roarme.js'
+import { ROARLIST_TOOLS } from './tools-roarlist.js'
 
-const TOOLS = [...MAIL_TOOLS, ...ROARME_TOOLS]
+const TOOLS = [...MAIL_TOOLS, ...ROARME_TOOLS, ...ROARLIST_TOOLS]
 import { page } from './page.js'
 import { ICON_SVG, ICON_180, ICON_64 } from './icon.js'
 
 const NAME = 'Roar'
-const VERSION = '1.1.2'
+const VERSION = '1.5.0'
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const CODE_TTL = 300 // seconds
 const REFRESH_TTL = 60 * 60 * 24 * 60 // a connection lasts 60 days of not being used
@@ -117,7 +118,9 @@ export default {
       if (p.grant_type === 'refresh_token') {
         const r = await unseal(key, 'refresh', p.refresh_token)
         if (!r || r.x < now()) return oauthErr('invalid_grant', 'Sign in again.')
-        const s = await auth(env).refresh(r.r)
+        let s = await auth(env).refresh(r.r)
+        if (s && s.retry) { await new Promise((z) => setTimeout(z, 800)); s = await auth(env).refresh(r.r) }
+        if (s && s.retry) return oauthErr('temporarily_unavailable', 'RoarMe is busy. Try again in a moment.', 503)
         if (!s) return oauthErr('invalid_grant', 'Sign in again.')
         return j(await tokens(key, { a: s.access_token, r: s.refresh_token, e: now() + Number(s.expires_in || 3600), c: r.c, who: r.who }))
       }
@@ -181,7 +184,7 @@ async function rpc(m, env, t, origin) {
         serverInfo: { name: NAME, title: 'Roar', version: VERSION, websiteUrl: 'https://roarme.app/', icons: [
           { src: `${origin}/icon.png`, mimeType: 'image/png', sizes: ['180x180'] },
           { src: `${origin}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] }] },
-        instructions: 'Roar reaches the signed-in person\'s Roar apps. RoarMail: their mail accounts in RoarMe. RoarMe: their chats (chats_list, chat_read, chats_search) and PROjects (projects_list, project_read, project_task_add, project_task_update). RoarTransfer: their transfers. Nothing is ever sent from here: mail_draft keeps a mail in the account\'s Drafts and chat_draft puts words in a chat\'s writing box, for the person to check and send. Find things first with the list tools; the others take the ids they give.',
+        instructions: 'Roar reaches the signed-in person\'s Roar apps. RoarMail: their mail accounts in RoarMe. RoarMe: their chats (chats_list, chat_read, chats_search) and PROjects (projects_list, project_read, project_task_add, project_task_update). RoarList: their shot lists (roarlist_list, roarlist_read, roarlist_write, roarlist_shot_update, roarlist_frame for storyboard pictures, roarlist_plan for the floor plan and lights of a scene, roarlist_script for its script paragraph by paragraph), saved straight into their account. RoarTransfer: their transfers. Nothing is ever sent from here: mail_draft keeps a mail in the account\'s Drafts and chat_draft puts words in a chat\'s writing box, for the person to check and send. Find things first with the list tools; the others take the ids they give.',
       })
     }
     case 'ping': return ok({})
