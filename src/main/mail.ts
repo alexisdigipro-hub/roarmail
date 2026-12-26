@@ -267,6 +267,12 @@ export class MailService {
   private started = now()
   private tokens = new Map<string, { access: string; expires: number }>()
   private poll: NodeJS.Timeout | null = null
+  /** the inbox checks running now: a notice that comes meanwhile asks for one more, not a second beside it */
+  private checking = new Map<string, { again: boolean }>()
+  private retryWaits = [1e3, 5e3, 15e3]
+  private lastLook = 0
+  /** when each connection last answered, by connection */
+  private answered = new WeakMap<ImapFlow, number>()
   private lastClean = 0
   private ticker: NodeJS.Timeout | null = null
   private busyAccounts = new Set<string>()
@@ -745,11 +751,74 @@ export class MailService {
 
   // ---------- connections ----------
 
+  /**
+   * a connection that was quiet for a minute is asked first if it still stands (26 Dec 2026): one that died without a
+   * word (another network, a router that forgot it) looked usable, and what was asked of it hung for five minutes
+   */
+  private async alive(c: ImapFlow, wait = 8e3): Promise<boolean> {
+    if (!c.usable) return false
+    if (now() - (this.answered.get(c) || 0) < 60e3) return true
+    let t: NodeJS.Timeout | undefined
+    try {
+      await Promise.race([c.noop(), new Promise((_, no) => { t = setTimeout(() => no(new Error('no answer')), wait) })])
+      this.answered.set(c, now())
+      return c.usable
+    } catch {
+      c.close()
+      return false
+    } finally { clearTimeout(t) }
+  }
+
+  /**
+   * mail-log.txt in the app's data folder (26 Dec 2026, a mail showed minutes late and nothing told why): when each
+   * inbox was told of new mail, checked, and how long after the server the mail came. The account and times only,
+   * never a sender, a subject or a word of a mail. Kept under about 500 KB, twice.
+   */
+  private log(id: string, what: string) {
+    try {
+      const file = path.join(app.getPath('userData'), 'mail-log.txt')
+      if ((fs.statSync(file, { throwIfNoEntry: false })?.size || 0) > 500e3) fs.renameSync(file, `${file}.old`)
+      const email = (this.db.prepare('select email from accounts where id = ?').get(id) as Row)?.email || id
+      fs.appendFileSync(file, `${new Date().toISOString()} ${email} ${what}\n`, { mode: 0o600 })
+    } catch { /* a full disk stops no mail */ }
+  }
+
+  /** look in the inbox now; a check that fails is tried again in moments, not at the next round (26 Dec 2026) */
+  private async checkInbox(id: string, why: string) {
+    const running = this.checking.get(id)
+    if (running) { running.again = true; return }
+    const me = { again: false }
+    this.checking.set(id, me)
+    try {
+      do {
+        me.again = false
+        for (let i = 0; ; i++) {
+          const inbox = this.folderByRole(id, 'inbox')
+          if (!inbox || !this.exists(id)) return
+          try { await this.syncFolder(id, inbox.id, true, why); break } catch (e) {
+            this.log(id, `check failed (${why}): ${friendly(e)}`)
+            if (i >= this.retryWaits.length) return
+            await new Promise((ok) => setTimeout(ok, this.retryWaits[i]))
+          }
+        }
+      } while (me.again)
+    } finally { this.checking.delete(id) }
+    this.prefetch(id).catch(() => {})
+  }
+
+  /** RoarMail came to the front: every inbox is looked at, at most every 20 seconds; not when mail comes only when asked */
+  lookNow() {
+    if (this.settings().checkEvery === 0 || now() - this.lastLook < 20e3) return
+    this.lastLook = now()
+    for (const a of this.accounts()) if (this.state.get(a.id)?.state === 'online') this.checkInbox(a.id, 'window').catch(() => {})
+  }
+
   /** run fn on the account's worker connection, one command at a time */
   private run<T>(accountId: string, fn: (c: ImapFlow) => Promise<T>): Promise<T> {
     const prev = this.queue.get(accountId) || Promise.resolve()
     const next = prev.catch(() => {}).then(async () => {
       let c = this.worker.get(accountId)
+      if (c && !(await this.alive(c))) c = undefined
       if (!c || !c.usable) {
         const r = this.accountRow(accountId)
         c = new ImapFlow(imapOptions(this.cfgOf(r), await this.cred(r)))
@@ -757,7 +826,9 @@ export class MailService {
         await c.connect()
         this.worker.set(accountId, c)
       }
-      return fn(c)
+      const got = await fn(c)
+      this.answered.set(c, now())
+      return got
     })
     this.queue.set(accountId, next)
     return next as Promise<T>
@@ -768,6 +839,7 @@ export class MailService {
     const prev = this.fgQueue.get(accountId) || Promise.resolve()
     const next = prev.catch(() => {}).then(async () => {
       let c = this.fg.get(accountId)
+      if (c && !(await this.alive(c))) c = undefined
       if (!c || !c.usable) {
         const r = this.accountRow(accountId)
         c = new ImapFlow(imapOptions(this.cfgOf(r), await this.cred(r)))
@@ -775,7 +847,9 @@ export class MailService {
         await c.connect()
         this.fg.set(accountId, c)
       }
-      return fn(c)
+      const got = await fn(c)
+      this.answered.set(c, now())
+      return got
     })
     this.fgQueue.set(accountId, next)
     return next as Promise<T>
@@ -985,27 +1059,33 @@ export class MailService {
     const r = this.accountRow(id)
     const cred = await this.cred(r).catch(() => null)
     if (!cred) { this.scheduleRetry(id); return }
-    const c = new ImapFlow(imapOptions(this.cfgOf(r), cred))
+    // asked anew every four minutes: a line that went dead is found out, and no notice waits on it (26 Dec 2026)
+    const c = new ImapFlow({ ...imapOptions(this.cfgOf(r), cred), maxIdleTime: 4 * 60e3 })
     this.idle.set(id, c)
     let timer: NodeJS.Timeout | null = null
     c.on('error', () => {})
     c.on('exists', () => {
       if (timer) clearTimeout(timer)
-      timer = setTimeout(() => {
-        const inbox = this.folderByRole(id, 'inbox')
-        if (inbox) this.syncFolder(id, inbox.id, true).then(() => this.prefetch(id)).catch(() => {})
-      }, 800)
+      this.log(id, 'told by the server')
+      timer = setTimeout(() => { this.checkInbox(id, 'live').catch(() => {}) }, 800)
     })
     c.on('close', () => {
       if (this.idle.get(id) !== c) return
       this.idle.delete(id)
+      this.log(id, 'live line closed')
       this.setState(id, 'offline')
       this.scheduleRetry(id, 15e3)
     })
     try {
       await c.connect()
-      await c.mailboxOpen('INBOX')
-    } catch {
+      const box = await c.mailboxOpen('INBOX')
+      this.log(id, 'live line open')
+      // mail that came before the line stood, which no notice will tell of
+      const had = this.folderByRole(id, 'inbox') as Row | undefined
+      const next = had && (this.db.prepare('select uidnext from folders where id = ?').get(had.id) as Row)?.uidnext
+      if (this.idle.get(id) === c && next && Number(box.uidNext) > next) this.checkInbox(id, 'line opened').catch(() => {})
+    } catch (e) {
+      this.log(id, `live line failed: ${friendly(e)}`)
       if (this.idle.get(id) === c) { this.idle.delete(id); this.scheduleRetry(id) }
     }
   }
@@ -1038,11 +1118,12 @@ export class MailService {
       try {
         await this.syncFolders(id)
         const inbox = this.folderByRole(id, 'inbox')
-        if (inbox) await this.syncFolder(id, inbox.id, true)
+        if (inbox) await this.syncFolder(id, inbox.id, true, 'round')
         await this.prefetch(id)
         this.setState(id, 'online')
         if (!this.idle.has(id) && this.settings().checkEvery > 0) this.startIdle(id)
       } catch (e) {
+        this.log(id, `check failed (round): ${friendly(e)}`)
         this.setState(id, 'offline', friendly(e))
       } finally {
         this.emit({ type: 'sync', accountId: id, busy: false })
@@ -1320,7 +1401,7 @@ export class MailService {
   }
 
   /** bring one folder up to date: new messages, changed flags, messages removed elsewhere */
-  async syncFolder(accountId: string, folderId: string, announce: boolean) {
+  async syncFolder(accountId: string, folderId: string, announce: boolean, why = 'start') {
     const folder = this.db.prepare('select * from folders where id = ?').get(folderId) as Row
     if (!folder) return
     const acc = this.accountRow(accountId)
@@ -1400,6 +1481,10 @@ export class MailService {
             changed = true
             if (announce && !r.seen) fresh.push(r)
             if (max != null) arrived.push(r.id)
+          }
+          if (folder.role === 'inbox' && max != null && batch.length) {
+            const last = Math.max(...batch.map((m) => new Date(m.internalDate || 0).getTime()))
+            this.log(accountId, `${batch.length} new (${why}), ${Math.round((now() - last) / 1000)} s after the server got the last`)
           }
         }
         if ((mb.exists || 0) !== folder.total) changed = true

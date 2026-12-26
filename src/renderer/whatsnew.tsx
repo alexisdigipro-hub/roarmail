@@ -14,6 +14,19 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.19',
+    date: '2026-12-26',
+    sections: [
+      { where: 'all', items: [
+        { en: 'New mail shows sooner: a check that fails is tried again at once, and a connection that died is replaced.', el: 'Τα νέα mail εμφανίζονται πιο γρήγορα: ένας έλεγχος που αποτυγχάνει ξαναγίνεται αμέσως και μια σύνδεση που χάθηκε αντικαθίσταται.' },
+        { en: 'RoarMail looks for new mail the moment you bring it to the front.', el: 'Το RoarMail ψάχνει για νέα mail μόλις το φέρεις μπροστά.' },
+      ] },
+      { where: 'mac', items: [
+        { en: 'The Mac no longer slows RoarMail down while it is behind other windows.', el: 'Το Mac δεν επιβραδύνει πια το RoarMail όταν είναι πίσω από άλλα παράθυρα.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.18',
     date: '2026-12-26',
     sections: [
