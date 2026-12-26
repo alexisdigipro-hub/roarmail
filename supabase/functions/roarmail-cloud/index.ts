@@ -67,7 +67,7 @@ function client(cfg: Cfg, cred: { pass?: string; access?: string }) {
   return c
 }
 const authFail = (e: any) => !!(e?.authenticationFailed || e?.auth || /auth|login|credentials|invalid/i.test(String(e?.responseText || e?.message || '')))
-const say = (e: any) => authFail(e) ? 'The mail server did not take the password. Add this account again in RoarMe (or send it again from RoarMail).'
+const say = (e: any) => e?.plain ? String(e.message).slice(0, 300) : authFail(e) ? 'The mail server did not take the password. Add this account again in RoarMe (or send it again from RoarMail).'
   : /ENOTFOUND|getaddrinfo|dns/i.test(String(e?.code || e?.message)) ? 'The mail server could not be found.'
   : /timeout|ETIMEDOUT/i.test(String(e?.code || e?.message)) ? 'The mail server took too long to answer.'
   : String(e?.responseText || e?.message || e).slice(0, 200)
@@ -278,27 +278,109 @@ async function sendMail(user: string, b: any) {
   return { ok: true, kept }
 }
 
+// what a draft says, in one line of hex: who it is from and to, its subject and its words. Taken from the mail as it is
+// kept, so it is the same however the server writes the headers, and another as soon as anything in it is changed
+async function readDraft(raw: Uint8Array) {
+  const p: any = await PostalMime.parse(raw)
+  const ads = (l: any) => (l || []).map((a: any) => ({ name: a.name || '', address: a.address || '' }))
+  const body = (s: any) => String(s || '').replace(/\r\n/g, '\n').trimEnd()
+  const d = {
+    fromName: p.from?.name || '', from: p.from?.address || '', to: ads(p.to), cc: ads(p.cc), bcc: ads(p.bcc), subject: p.subject || '',
+    text: body(p.text), html: body(p.html), inReplyTo: p.inReplyTo || '', references: p.references || '', files: (p.attachments || []).length,
+  }
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(d)))
+  return { ...d, msgid: p.messageId || '', print: [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, '0')).join('') }
+}
+
+/** the name the person sends with, as RoarMail on the computer has it for this account */
+async function nameOf(user: string, account: string) {
+  const { data } = await sb.from('roarmail_sync').select('accounts:data->tables->accounts').eq('user_id', user).maybeSingle()
+  const a = ((data as any)?.accounts || []).find((x: any) => String(x.id) === account)
+  return str(a?.display_name, 200)
+}
+
 // a draft, kept in the account's Drafts folder and not sent (the Roar connector for Claude, 4 Dec 2026: "drafts for
-// sending"): the person reads it in their mail app and sends it themselves
+// sending"): the person reads it in their mail app and sends it themselves. With check (26 Dec 2026, whoever may send from
+// Claude) it also says where the draft is, its print, and whom of its people this account has never written to
 async function saveDraft(user: string, b: any) {
   const account = str(b.account, 80)
   const { cfg, cred, email } = await creds(user, account)
   const to = addr(b.to), cc = addr(b.cc), bcc = addr(b.bcc)
-  const fromName = str(b.fromName, 200)
+  const wanted = [b.to, b.cc, b.bcc].reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0)
+  if (b.check && to.length + cc.length + bcc.length !== wanted) throw new Error('One of these is not a mail address.')
+  const fromName = str(b.fromName, 200) || await nameOf(user, account).catch(() => '')
   const msg: any = {
     from: fromName ? { name: fromName, address: email } : email, to, cc, bcc, subject: str(b.subject, 900),
     text: String(b.text || '').slice(0, 500000), html: b.html ? String(b.html).slice(0, 2e6) : undefined,
     inReplyTo: str(b.inReplyTo, 900) || undefined, references: str(b.references, 4000) || undefined,
   }
-  const raw: Uint8Array = await new Promise((ok, no) => new MailComposer(msg).compile().build((e: any, m: any) => e ? no(e) : ok(m)))
+  const mime = new MailComposer(msg).compile()
+  mime.keepBcc = true // a draft remembers its Bcc (it was lost); what is sent never carries it
+  const raw: Uint8Array = await new Promise((ok, no) => mime.build((e: any, m: any) => e ? no(e) : ok(m)))
   const c = client(cfg, cred)
   try {
     await c.connect()
     const list = await foldersOf(c)
     const path = str(b.drafts, 500) || list.find((f: any) => f.role === 'drafts')?.path || list.find((f: any) => /draft/i.test(f.path))?.path || 'Drafts'
-    await c.append(path, raw, ['\\Draft', '\\Seen'])
-    return { ok: true, account, path, from: email }
+    const put: any = await c.append(path, raw, ['\\Draft', '\\Seen'])
+    const out = { ok: true, account, path, from: email }
+    if (!b.check) return out
+    const d = await readDraft(raw)
+    let uid = Number(put?.uid) || 0
+    if (!uid && d.msgid) {
+      // a server that does not say the new mail's uid: found by its own id
+      await c.mailboxOpen(path, { readOnly: true })
+      uid = Number(((await c.search({ header: { 'message-id': d.msgid } }, { uid: true })) || []).pop()) || 0
+    }
+    const new_people: string[] = []
+    const sent = list.find((f: any) => f.role === 'sent')?.path || list.find((f: any) => /sent/i.test(f.path))?.path
+    if (sent) {
+      try {
+        await c.mailboxOpen(sent, { readOnly: true })
+        for (const a of [...to, ...cc, ...bcc].slice(0, 20)) {
+          const had = await c.search({ or: [{ to: a.address }, { cc: a.address }] }, { uid: true })
+          if (!had || !had.length) new_people.push(a.address)
+        }
+      } catch { /* a nicety */ }
+    }
+    return { ...out, uid, print: d.print, from_shown: fromName ? `${fromName} <${email}>` : email, new_people }
   } finally { await close(c) }
+}
+
+// sends one draft Claude made and the person said yes to (26 Dec 2026), only if it is still there and still says what was
+// shown. It is moved out of Drafts before it is sent, so the same yes never sends it twice; if it can not be sent, a new
+// copy goes back in Drafts, which wants to be shown again
+async function sendDraft(user: string, b: any) {
+  const no = (m: string) => Object.assign(new Error(m), { plain: true })
+  const account = str(b.account, 80), path = str(b.path, 500), uid = Number(b.uid), print = str(b.print, 64)
+  if (!account || !path || !uid || !/^[0-9a-f]{64}$/.test(print)) throw no('Nothing was sent: this draft is not known.')
+  const { email } = await creds(user, account)
+  let raw: Uint8Array, d: any
+  const c = await open(user, account)
+  try {
+    const list = await foldersOf(c)
+    await c.mailboxOpen(path)
+    const m = await c.fetchOne(String(uid), { uid: true, source: true, flags: true }, { uid: true })
+    if (!m?.source || m.flags?.has('\\Deleted')) throw no('Nothing was sent now: the draft is not in Drafts any more. It was sent already, moved or deleted. Look in Sent first.')
+    raw = m.source
+    d = await readDraft(raw)
+    if (d.print !== print || d.files || d.from.toLowerCase() !== email.toLowerCase()) throw no('Nothing was sent: the draft was changed after it was shown. Draft it again and show it again.')
+    const trash = list.find((f: any) => f.role === 'trash')?.path || list.find((f: any) => /trash|deleted/i.test(f.path))?.path
+    const gone = trash && trash !== path ? await c.messageMove(String(uid), trash, { uid: true }) : await c.messageDelete(String(uid), { uid: true })
+    // two calls at once: only the one that really moved it goes on
+    if (!gone || (trash && trash !== path && c.capabilities?.has('UIDPLUS') && !gone.uidMap?.size)) throw no('Nothing was sent: the draft could not be taken out of Drafts.')
+  } finally { await close(c) }
+  try {
+    await sendMail(user, {
+      account, fromName: d.fromName, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, text: d.text, html: d.html,
+      inReplyTo: d.inReplyTo, references: d.references, sent: b.sent, replyOf: b.replyOf,
+    })
+  } catch (e: any) {
+    let back = false
+    try { const k = await open(user, account); try { back = !!(await k.append(path, raw, ['\\Draft', '\\Seen'])) } finally { await close(k) } } catch { /* it is in Trash */ }
+    throw no(`The mail was not confirmed as sent: ${str(e?.message || e, 110)} ${back ? 'It is back in Drafts.' : 'It is in Trash.'} Look in Sent first.`)
+  }
+  return { ok: true, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject }
 }
 
 /** Block Sender: the address (and the name) into RoarMail's own block list, which the computers take in, and the mail to Junk */
@@ -624,6 +706,7 @@ Deno.serve(async (req) => {
     }
     if (act === 'send') return reply(await sendMail(user, b))
     if (act === 'draft') return reply(await saveDraft(user, b))
+    if (act === 'sendDraft') return reply(await sendDraft(user, b))
     if (act === 'folders') {
       const c = await open(user, str(b.account, 80))
       try { return reply({ folders: await foldersOf(c) }) } finally { await close(c) }

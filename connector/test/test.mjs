@@ -24,7 +24,8 @@ globalThis.fetch = async (u, o = {}) => {
     if (body.action === 'folders') return r({ folders: [{ path: 'INBOX', role: 'inbox' }, { path: 'Drafts', role: 'drafts' }, { path: 'Junk', role: 'spam' }] })
     if (body.action === 'list') return r({ items: [{ account: 'a1', path: 'INBOX', uid: 7, date: '2026-12-04', from: { name: 'Maria', address: 'm@x.gr' }, to: [], subject: 'Friday', seen: false, snippet: 'hi' }], totals: { 'a1|INBOX': 1 } })
     if (body.action === 'get') return r({ uid: 7, subject: 'Friday', from: { name: 'Maria', address: 'm@x.gr' }, to: [{ address: 'alex@example.com' }], cc: [], replyTo: [], html: '<p>See you</p>', text: '', files: [], msgid: '<id7@x>' })
-    if (body.action === 'draft') return r({ ok: true, path: 'Drafts' })
+    if (body.action === 'draft') return r({ ok: true, path: 'Drafts', ...(body.check ? { uid: 9, print: 'f'.repeat(64), new_people: ['m@x.gr'] } : {}) })
+    if (body.action === 'sendDraft') return r({ ok: true, to: [{ address: 'm@x.gr' }], cc: [], bcc: [], subject: 'Re: Friday' })
     if (body.action === 'bulk') return r({ ok: true })
   }
   if (url.endsWith('/rest/v1/rpc/roar_my_rooms')) return r([
@@ -116,6 +117,21 @@ assert.equal(sentDraft.subject, 'Re: Friday')
 assert.equal(sentDraft.inReplyTo, '<id7@x>')
 assert.equal(sentDraft.to[0].address, 'm@x.gr')
 assert.ok(!calls.some((c) => c.body.action === 'send'), 'nothing is ever sent')
+
+// sending: only for whoever is in SEND_FOR, only a draft made here, only with its own ticket
+assert.ok(!names.includes('mail_send') && !draft.send_ticket, 'off unless SEND_FOR says so')
+assert.equal((await mcp('tools/call', { name: 'mail_send', arguments: { send_ticket: 'x' } })).error.code, -32602)
+env.SEND_FOR = 'someone-else, aaaaaaaa-0000-0000-0000-000000000001'
+assert.ok((await mcp('tools/list')).result.tools.some((t) => t.name === 'mail_send' && t.annotations.destructiveHint))
+const shown = (await mcp('tools/call', { name: 'mail_draft', arguments: { body: 'Yes.', reply_to: { uid: 7 } } })).result.structuredContent
+assert.ok(shown.send_ticket && !shown.sent && shown.warnings.length === 1)
+assert.ok(!calls.some((c) => c.body.action === 'sendDraft'), 'a draft alone sends nothing')
+assert.equal((await mcp('tools/call', { name: 'mail_send', arguments: { send_ticket: 'made-up' } })).result.isError, true)
+assert.equal((await mcp('tools/call', { name: 'mail_send', arguments: { send_ticket: shown.send_ticket } })).result.structuredContent.sent, true)
+const sd = calls.filter((c) => c.body.action === 'sendDraft')
+assert.equal(sd.length, 1)
+assert.deepEqual([sd[0].body.uid, sd[0].body.print, sd[0].body.replyOf.uid], [9, 'f'.repeat(64), 7])
+delete env.SEND_FOR
 
 await mcp('tools/call', { name: 'mail_move', arguments: { uids: [7], to: 'junk' } })
 assert.equal(calls.filter((c) => c.body.action === 'bulk').pop().body.to, 'Junk')
