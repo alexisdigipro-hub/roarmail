@@ -14,6 +14,18 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.18',
+    date: '2026-12-26',
+    sections: [
+      { where: 'all', items: [
+        { en: 'A bigger envelope on RoarMail\'s icon, as big as RoarMe\'s bubble.', el: 'Μεγαλύτερος φάκελος στο εικονίδιο του RoarMail, όσο το bubble του RoarMe.' },
+      ] },
+      { where: 'mac', items: [
+        { en: 'In the Dock the icon is as big as RoarMe\'s.', el: 'Στο Dock το εικονίδιο έχει το ίδιο μέγεθος με του RoarMe.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.17',
     date: '2026-12-24',
     sections: [

@@ -547,9 +547,13 @@ app.whenReady().then(() => {
   linksInBackground = () => process.platform === 'darwin' && mail.settings().linksInBackground
 
   // Settings > General (Mac): in the Dock and the menu bar, only the Dock, or only the menu bar
+  // The Dock's icon is drawn by RoarMail itself while it is open, as RoarMe does (Alex, 26 Dec 2026: "the same size"): macOS makes
+  // an app file's own icon a little smaller. Set again after the Dock's icon comes back from "only the menu bar"
+  const dockIcon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'dock.png'))
+  const drawDock = () => { if (!dockIcon.isEmpty()) app.dock?.setIcon(dockIcon) }
   const applyDock = (mode: string) => {
     if (process.platform !== 'darwin') return
-    if (mode === 'menubar') { makeTray(); app.dock?.hide() } else { app.dock?.show(); if (mode === 'dock' && !background) { tray?.destroy(); tray = null } else makeTray() }
+    if (mode === 'menubar') { makeTray(); app.dock?.hide() } else { void app.dock?.show().then(drawDock); drawDock(); if (mode === 'dock' && !background) { tray?.destroy(); tray = null } else makeTray() }
   }
   applyDock(mail.settings().dockMode)
 
