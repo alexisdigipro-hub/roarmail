@@ -10,7 +10,7 @@ const URL_ = Deno.env.get('SUPABASE_URL')!
 const admin = createClient(URL_, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const APPS: Record<string, string> = {
   roarmail: 'RoarMail', roarwriter: 'RoarWriter', roarlist: 'RoarList', roardino: 'Roardino', roartransfer: 'RoarTransfer',
-  roarme: 'RoarMe', roarkit: 'RoarKit', roarmorph: 'RoarMorph', roarplay: 'RoarPlay', roarmind: 'RoarMind', roargrab: 'RoarGrab',
+  roarme: 'RoarMe', roarkit: 'RoarKit', roarmorph: 'RoarMorph', roarplay: 'RoarPlay', roargrab: 'RoarGrab',
 }
 const LIFE = 10 * 60 * 1000
 const cors = {
