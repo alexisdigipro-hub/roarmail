@@ -2,7 +2,7 @@
 // writing; closing offers to keep it in Drafts. Cmd/Ctrl+Enter sends, Esc closes.
 import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import DOMPurify from 'dompurify'
-import type { Account, Address, Contact, ContactGroup, Draft, MessageFull, RoarTransferFile, RoarTransferLink, Signature } from '../../shared/api'
+import type { Account, Address, Contact, ContactGroup, Draft, MessageFull, RoarTransferFile, RoarTransferPlans, RoarTransferLink, Signature } from '../../shared/api'
 import { fullDate, size, t } from '../i18n'
 import { Icon } from './Icon'
 import { clean as roarError, useRoarMe } from './RoarMe'
@@ -173,12 +173,14 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   const roarReady = !!roar?.signedIn && !roar.needsMfa
   const [sizes, setSizes] = useState<Record<string, number>>({})
   const [asLink, setAsLink] = useState<Record<string, boolean>>({})
-  // RoarTransfer as on roartransfer.com (22 Oct 2026): 1 day up to 5 GB or 3 days up to 3 GB, a password, an email when downloaded
+  // RoarTransfer as on roartransfer.com (22 Oct 2026): what the account can send, a password, an email when downloaded
   const [rtDays, setRtDays] = useState(3)
-  const rtLens = useLens<HTMLSpanElement>(`${rtDays}|${roarReady}|${rt.length}|${files.filter((f) => asLink[f]).length}`)
+  const [rtPlans, setRtPlans] = useState<RoarTransferPlans>({ pro: false, plans: [{ days: 1, max: 5 * 1024 ** 3 }, { days: 3, max: 3 * 1024 ** 3 }, { days: 7, max: 1024 ** 3 }] })
+  useEffect(() => { if (roarReady) window.roarmail.roarmeTransferPlans().then(setRtPlans).catch(() => {}) }, [roarReady])
+  const rtLens = useLens<HTMLSpanElement>(`${rtDays}|${rtPlans.pro}|${roarReady}|${rt.length}|${files.filter((f) => asLink[f]).length}`)
   const [rtPw, setRtPw] = useState('')
   const [rtNotify, setRtNotify] = useState(true)
-  const rtMax = (rtDays === 1 ? 5 : 3) * 1024 ** 3
+  const rtMax = (rtPlans.plans.find((p) => p.days === rtDays) || rtPlans.plans[0]).max
   const [up, setUp] = useState<Record<string, number>>({})
   const body = useRef<HTMLDivElement>(null)
   const dirty = useRef(false)
@@ -287,7 +289,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   /** the files marked as links go up first and leave the attachments */
   async function sendLinks(): Promise<string[]> {
     const list = files.filter((x) => roarReady && asLink[x])
-    if (list.some((f) => sizes[f] > rtMax)) throw new Error('roarme-too-big')
+    if (list.some((f) => sizes[f] > rtMax)) throw new Error(rtPlans.pro ? 'roarme-too-big-pro' : 'roarme-too-big')
     let left = files
     await upload(list, (f) => { left = left.filter((x) => x !== f); setFiles(left) })
     return left
@@ -761,8 +763,9 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
         {roarReady && (files.some((f) => asLink[f]) || rt.length > 0) && (
           <div className="rt-opts">
             <span className="rt-plans lens" ref={rtLens}>
-              {[1, 3].map((d) => <button key={d} className={rtDays === d ? 'on' : ''} disabled={rt.length > 0} onClick={() => setRtDays(d)}>{d === 1 ? t.rt_day1 : t.rt_days3}</button>)}
+              {rtPlans.plans.map(({ days: d }) => <button key={d} className={rtDays === d ? 'on' : ''} disabled={rt.length > 0} onClick={() => setRtDays(d)}>{rtPlans.pro ? (d === 90 ? t.rt_months3 : `${d} ${d === 1 ? t.day : t.days}`) : d === 1 ? t.rt_day1 : d === 7 ? t.rt_days7 : t.rt_days3}</button>)}
             </span>
+            {rtPlans.pro && <span>{t.rt_upTo} {Math.floor(rtMax / 1e9)} GB</span>}
             <input type="password" autoComplete="new-password" placeholder={t.rt_pw} value={rtPw} disabled={rt.length > 0} onChange={(e) => setRtPw(e.target.value.slice(0, 100))} />
             <label><input type="checkbox" checked={rtNotify} disabled={rt.length > 0} onChange={(e) => setRtNotify(e.target.checked)} /> {t.rt_notify}</label>
           </div>

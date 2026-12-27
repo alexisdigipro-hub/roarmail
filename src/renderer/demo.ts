@@ -389,6 +389,7 @@ export function createDemo(): MailApi & { update: any } {
       for (let i = 1; i <= 10; i++) { await new Promise((ok) => setTimeout(ok, 300)); emit({ type: 'transfer', file, progress: i / 10 }) }
       return { token: uid(), name: file.split('/').pop() || file, size: demoSizes[file] || 0, type: '', expires: new Date(Date.now() + 3 * 24 * H).toISOString() }
     },
+    roarmeTransferPlans: async () => ({ pro: false, plans: [{ days: 1, max: 5 * 1024 ** 3 }, { days: 3, max: 3 * 1024 ** 3 }, { days: 7, max: 1024 ** 3 }] }),
     roarmeTransferBundle: async (files, opts) => ({ url: 'https://roartransfer.com/', name: files.length === 1 ? files[0].name : `${files.length} files`, size: files.reduce((a, f) => a + f.size, 0), expires: files[0].expires, files, locked: !!opts.password }),
     roarmeCancelTransfer: async () => {},
     fileSizes: async (files) => files.map((f) => demoSizes[f] ?? 240e3),

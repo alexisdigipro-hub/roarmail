@@ -113,6 +113,7 @@ const api: MailApi & { update: Record<string, (...a: any[]) => any>; rescue: (wh
   roarmeWork: call('roarmeWork') as MailApi['roarmeWork'],
   roarmeOpen: call('roarmeOpen') as MailApi['roarmeOpen'],
   roarmeTransfer: call('roarmeTransfer') as MailApi['roarmeTransfer'],
+  roarmeTransferPlans: call('roarmeTransferPlans') as MailApi['roarmeTransferPlans'],
   roarmeCancelTransfer: call('roarmeCancelTransfer') as MailApi['roarmeCancelTransfer'],
   roarmeTransferBundle: call('roarmeTransferBundle') as MailApi['roarmeTransferBundle'],
   fileSizes: call('fileSizes') as MailApi['fileSizes'],
