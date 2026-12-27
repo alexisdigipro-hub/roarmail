@@ -1401,10 +1401,10 @@ function RowView({ r, pic, on, multi, acc, prefs, acts }: { r: MessageRow; pic: 
         {/* the account's colour is a thin ring round the picture (Alex, 12 Dec 2026, B), not a bar at the side */}
         <div className="quick" aria-hidden onClick={(e) => e.stopPropagation()}>
           <button tabIndex={-1} title={r.seen ? t.markUnread : t.markRead} onClick={() => onAct(r.seen ? 'unseen' : 'seen')}><Icon name="dot" size={15} filled={!r.seen} /></button>
-          <button tabIndex={-1} title={r.flagged ? t.unflag : t.flag} onClick={() => onAct(r.flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={r.flagged} /></button>
-          <button tabIndex={-1} title={t.moveTo} onClick={() => onMove()}><Icon name="folder" size={15} /></button>
+          <button tabIndex={-1} className="q-more" title={r.flagged ? t.unflag : t.flag} onClick={() => onAct(r.flagged ? 'unflag' : 'flag')}><Icon name="star" size={15} filled={r.flagged} /></button>
+          <button tabIndex={-1} className="q-more" title={t.moveTo} onClick={() => onMove()}><Icon name="folder" size={15} /></button>
           {/* Block sender in place of Archive and Snooze (Alex, 29 Oct): blocks, and the message goes to Junk (2 Nov) */}
-          {r.fromEmail && <button tabIndex={-1} title={t.blockSender} onClick={() => onBlock()}><Icon name="block" size={15} /></button>}
+          {r.fromEmail && <button tabIndex={-1} className="q-more" title={t.blockSender} onClick={() => onBlock()}><Icon name="block" size={15} /></button>}
           <button tabIndex={-1} title={t.trashIt} onClick={() => onAct('trash')}><Icon name="trash" size={15} /></button>
         </div>
       </div>

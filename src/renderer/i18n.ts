@@ -607,6 +607,8 @@ export function syncLanguage(v: 'auto' | 'el' | 'en' | undefined): boolean {
   // the stored value changed; reload only when the words on screen would change
   return next !== lang
 }
+// said on the page too: Greek capitals drop their accent (ΕΣΥ, not ΕΣΎ), and a screen reader reads in the right language
+if (typeof document !== 'undefined') document.documentElement.lang = lang
 export const t = lang === 'el' ? el : en
 export type Key = keyof typeof el
 

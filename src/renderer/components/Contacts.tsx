@@ -26,7 +26,10 @@ async function smallPhoto(file: File): Promise<string> {
 }
 
 export function Avatar({ email, name, pic, big }: { email: string; name: string; pic: string | null; big?: boolean }) {
-  return <div className={`avatar ${pic ? 'pic' : ''} ${big ? 'big-av' : ''}`} style={{ background: pic ? '#fff' : tint(email) }}>{pic ? <img src={pic} alt="" /> : initials(name || email)}</div>
+  // a picture that does not come (no connection) gives way to the initials, not a broken image
+  const [bad, setBad] = useState('')
+  if (pic && bad === pic) pic = null
+  return <div className={`avatar ${pic ? 'pic' : ''} ${big ? 'big-av' : ''}`} style={{ background: pic ? '#fff' : tint(email) }}>{pic ? <img src={pic} alt="" onError={() => setBad(pic!)} /> : initials(name || email)}</div>
 }
 
 export function ContactsSheet({ start, pictures, onClose, onWrite, onAllMail }: {
