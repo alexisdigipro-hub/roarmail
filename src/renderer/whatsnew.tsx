@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.21',
+    date: '2026-12-28',
+    sections: [
+      { where: 'all', items: [
+        { en: 'New mail that did not show until you opened another folder or restarted RoarMail now shows at once.', el: 'Νέα mail που δεν φαίνονταν μέχρι να ανοίξεις άλλο φάκελο ή να ξανανοίξεις το RoarMail εμφανίζονται πια αμέσως.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.20',
     date: '2026-12-27',
     sections: [
