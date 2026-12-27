@@ -9,7 +9,7 @@ import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { safeStorage } from 'electron'
-import type { RoarMeStatus, RoarRoom, RoarPerson, RoarTask, RoarTransferFile, RoarTransferLink, RoarWork, RoarTaskInput } from '../shared/api'
+import type { RoarMeStatus, RoarRoom, RoarPerson, RoarTask, RoarTransferFile, RoarTransferLink, RoarTransferPlans, RoarWork, RoarTaskInput } from '../shared/api'
 
 // RoarMe's project and its publishable key (public by design, as in RoarMe's own src/lib.js)
 const URL = 'https://bzmjhbnwhdwmncxkqkdl.supabase.co'
@@ -266,8 +266,20 @@ export class RoarMe {
     return d
   }
 
+  /** what this account can send, as on roartransfer.com: Free 1 day up to 5 GB, 3 days 3 GB, 7 days 1 GB; Pro (27 Dec 2026) up
+   * to 200 GB or what is left of its space, for the days the server gives (1, 3, 7 or the days left; yearly 30 and 90) */
+  async transferPlans(): Promise<RoarTransferPlans> {
+    const free = { pro: false, plans: [{ days: 1, max: 5 * GB }, { days: 3, max: 3 * GB }, { days: 7, max: GB }] }
+    if (!(await this.sb.auth.getSession()).data.session) return free
+    const d = await this.r2({ action: 'pro' }).catch(() => null)
+    if (!d?.pro) return free
+    const max = Math.max(0, Math.min(d.space?.left ?? 200e9, 200e9))
+    const days: number[] = d.space?.days?.length ? d.space.days : [1, 3, 7]
+    return { pro: true, plans: days.map((n) => ({ days: n, max })) }
+  }
+
   /** a big attachment for a RoarTransfer link, as on roartransfer.com (Alex, 22 Oct 2026): the file goes to
-   * Cloudflare R2 in 16 MB pieces, three at a time, each signed by roartransfer-r2. days 1 = up to 5 GB, 3 = up to 3 GB.
+   * Cloudflare R2 in pieces, three at a time, each signed by roartransfer-r2. days: one of transferPlans().
    * Gives the file's token; transferBundle then makes ONE link for all the email's files. progress gets 0..1. */
   async transfer(file: string, progress: (p: number) => void, stop: { stopped?: boolean } = {}, days = 3): Promise<RoarTransferFile> {
     const size = fs.statSync(file).size
@@ -276,11 +288,13 @@ export class RoarMe {
       days = 1
       if (size > GB) throw new Error('roarme-too-big-fast')
     }
-    if (size > (days === 1 ? 5 : 3) * GB) throw new Error('roarme-too-big')
+    const { pro, plans } = await this.transferPlans()
+    if (size > (plans.find((p) => p.days === days) || plans[0]).max) throw new Error(pro ? 'roarme-too-big-pro' : 'roarme-too-big')
     const name = path.basename(file)
     const type = MIME[path.extname(name).slice(1).toLowerCase()] || 'application/octet-stream'
     const made = await this.r2({ action: 'create', name, size, type, days })
-    const n = Math.max(1, Math.ceil(size / R2_PART))
+    const part: number = made.part || R2_PART // past 128 GB the server asks for bigger pieces
+    const n = Math.max(1, Math.ceil(size / part))
     const urls: Record<number, string> = {}
     const etags: Record<number, string> = {}
     const loaded: Record<number, number> = {}
@@ -306,8 +320,8 @@ export class RoarMe {
         if (stop.stopped) throw new Error('cancelled')
         const i = next++
         if (i > n) return
-        const from = (i - 1) * R2_PART
-        const len = Math.min(R2_PART, size - from)
+        const from = (i - 1) * part
+        const len = Math.min(part, size - from)
         const buf = new Uint8Array(len)
         await fd.read(buf, 0, len, from)
         let tries = 0

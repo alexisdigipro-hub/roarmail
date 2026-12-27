@@ -453,6 +453,8 @@ export interface RoarMeStatus { signedIn: boolean; needsMfa: boolean; email?: st
 export interface RoarRoom { id: string; kind: string; title: string; avatar?: string; members: RoarPerson[]; unread: number }
 export interface RoarTask { id: string; title: string; notes: string; due: string | null; priority: 'low' | 'normal' | 'high'; status: 'pending' | 'open' | 'doing' | 'done' | 'declined'; mine: boolean; from?: string; to?: string }
 /** one file up on RoarTransfer (Cloudflare R2), before its email's link is made */
+/** what an account can send by RoarTransfer: how many days a link stays and up to how many bytes then */
+export interface RoarTransferPlans { pro: boolean; plans: { days: number; max: number }[] }
 export interface RoarTransferFile { token: string; name: string; size: number; type: string; expires: string }
 /** the big attachments of an email sent as ONE RoarTransfer link instead of inside the email (22 Oct 2026) */
 export interface RoarTransferLink { url: string; name: string; size: number; expires: string; files?: RoarTransferFile[]; locked?: boolean }
@@ -671,8 +673,9 @@ export interface MailApi {
   roarmeWork(): Promise<RoarWork>
   /** RoarMe's app (roarme://) when installed, else the RoarMe site; a chat, a message in it, or the hub */
   roarmeOpen(where: { roomId?: string; messageId?: string; hub?: 'tasks' | 'calendar' }): Promise<void>
-  /** sends a local file up to RoarTransfer (progress comes as 'transfer' events) and returns its 3-day link */
+  /** sends a local file up to RoarTransfer (progress comes as 'transfer' events) and returns its link, for the days picked */
   roarmeTransfer(file: string, days?: number): Promise<RoarTransferFile>
+  roarmeTransferPlans(): Promise<RoarTransferPlans>
   /** one link for the email's transfers: the subject as title, a password, an email when downloaded */
   roarmeTransferBundle(files: RoarTransferFile[], opts: { title?: string; password?: string; notify?: boolean }): Promise<RoarTransferLink>
   roarmeCancelTransfer(file: string): Promise<void>

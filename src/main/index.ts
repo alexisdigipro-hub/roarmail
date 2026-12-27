@@ -895,9 +895,10 @@ app.whenReady().then(() => {
     transfers.set(file, stop)
     let last = 0
     try {
-      return await roarme.transfer(file, (p) => { const now = Date.now(); if (p === 1 || now - last > 250) { last = now; emit({ type: 'transfer', file, progress: p }) } }, stop, days === 1 ? 1 : 3)
+      return await roarme.transfer(file, (p) => { const now = Date.now(); if (p === 1 || now - last > 250) { last = now; emit({ type: 'transfer', file, progress: p }) } }, stop, Number.isInteger(days) && days! >= 1 && days! <= 90 ? days : 3)
     } finally { transfers.delete(file) }
   })
+  handle('mail:roarmeTransferPlans', () => roarme.transferPlans())
   // one link for an email's transfers (the files' tokens come back from roarmeTransfer; roartransfer-r2 checks they are the sender's)
   handle('mail:roarmeTransferBundle', (_e, files: RoarTransferFile[], opts: { title?: string; password?: string; notify?: boolean }) => {
     const list = (Array.isArray(files) ? files : []).filter((f) => f && typeof f.token === 'string').slice(0, 200)

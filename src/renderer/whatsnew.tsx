@@ -14,6 +14,16 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.20',
+    date: '2026-12-27',
+    sections: [
+      { where: 'all', items: [
+        { en: 'RoarTransfer links can stay 7 days too, for files up to 1 GB.', el: 'Οι σύνδεσμοι RoarTransfer μένουν και 7 μέρες, για αρχεία έως 1 GB.' },
+        { en: 'With RoarTransfer Pro, one mail sends up to 200 GB, and with a yearly plan its link stays 30 days or 3 months.', el: 'Με RoarTransfer Pro, ένα mail στέλνει έως 200 GB, και με ετήσιο πλάνο ο σύνδεσμος μένει 30 μέρες ή 3 μήνες.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.19',
     date: '2026-12-26',
     sections: [
