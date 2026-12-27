@@ -937,7 +937,7 @@ export default function App() {
   return (
     <div className={`app ${intro ? 'intro' : ''}`} style={{ ['--w-folders' as any]: `${widths.folders}px`, ['--w-list' as any]: `${widths.list}px` }}>
       {/* the rail opens wide to show each account's name and address next to its picture (29 Oct 2026) */}
-      <nav className={`rail ${railSize}`}>
+      <nav aria-label={t.accounts} className={`rail ${railSize}`}>
         <div className="drag" />
         {prefs.unifiedInbox && (
           <button className="acc-line" title={t.allInboxes} onClick={() => setScope({ accountId: 'all', role: 'inbox' })}>

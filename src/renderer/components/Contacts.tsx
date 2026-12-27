@@ -121,7 +121,7 @@ export function ContactsSheet({ start, pictures, onClose, onWrite, onAllMail }: 
         <div className="ct-tabs">
           <div className="seg lens ct-groups" ref={seg}>
             {TABS.map((g) => g === 'team' ? (
-              <select key="groups" className={`ct-gsel ${tabOf(group) === 'team' ? 'on' : ''}`} value={GROUP_TAGS.includes(group as ContactGroup) ? group : ''}
+              <select key="groups" aria-label={t.ct_groups} className={`ct-gsel ${tabOf(group) === 'team' ? 'on' : ''}`} value={GROUP_TAGS.includes(group as ContactGroup) ? group : ''}
                 onChange={(e) => setGroup((e.target.value || 'people') as ContactGroup)}>
                 <option value="">{t.ct_groups}</option>
                 {GROUP_TAGS.map((x) => <option key={x} value={x}>{t[`ct_g_${x}` as Key]}</option>)}
@@ -131,7 +131,7 @@ export function ContactsSheet({ start, pictures, onClose, onWrite, onAllMail }: 
             ))}
           </div>
           {domains.length > 0 && (
-            <select className={`ct-company ${group.startsWith('@') ? 'on' : ''}`} value={group.startsWith('@') ? group : ''} title={t.ct_companies}
+            <select aria-label={t.ct_companies} className={`ct-company ${group.startsWith('@') ? 'on' : ''}`} value={group.startsWith('@') ? group : ''} title={t.ct_companies}
               onChange={(e) => setGroup((e.target.value || 'people') as ContactGroup)}>
               <option value="">{t.ct_companies}…</option>
               {domains.map((d) => <option key={d.domain} value={`@${d.domain}`}>@{d.domain} ({d.count})</option>)}

@@ -27,7 +27,7 @@ addEventListener('mouseover', (e) => {
   const title = el.getAttribute('title')
   if (title != null) {
     // the name stays for screen readers once the title has moved to the bubble (service, 2 Dec 2026)
-    if (title) { el.dataset.tip = title; if (!el.hasAttribute('aria-label') && !el.textContent?.trim()) el.setAttribute('aria-label', title) }
+    if (title) { el.dataset.tip = title; if (!el.hasAttribute('aria-label') && (el.tagName === 'SELECT' || !el.textContent?.trim())) el.setAttribute('aria-label', title) }
     el.removeAttribute('title')
   }
   if (!el.dataset.tip) return

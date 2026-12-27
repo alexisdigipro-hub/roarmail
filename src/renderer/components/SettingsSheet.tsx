@@ -1,7 +1,7 @@
 // Settings, laid out like RoarMe's: a list of pages on the left (icons, current values, a chevron, the lens
 // sliding to the open one), the page on the right with a big title. Appearance carries RoarMe's look settings.
 import { useEscape } from '../escape'
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, useId } from 'react'
 import DOMPurify from 'dompurify'
 import { SAFE_FONTS, knownLocalFonts, localStack, mailFontStack } from '../mailfonts'
 import type { Account, AiStatus, BlockItem, CloudState, Folder, SyncState, LockState, NewMailSound, Rule, Settings, Signature, SwipeAction, Tls, UpdateState } from '../../shared/api'
@@ -102,7 +102,7 @@ export function SettingsSheet({ accounts, onAddAccount, onClose, onLook, start }
   return (
     <div className="sheet-wrap" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="sheet settings" ref={pages.ref}>
-        <nav className="set-side">
+        <nav className="set-side" aria-label={t.settings}>
           <div className="set-brand"><b>ROAR</b><i>MAIL</i></div>
           <label className="search set-search"><Icon name="search" size={14} /><input value={q} placeholder={t.search} aria-label={t.st_find} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) goTo(hits[0]); if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }} />
@@ -169,10 +169,13 @@ function Group({ title, note, children }: { title?: string; note?: string; child
 
 /** one line of a card: what it is (and a hint) on the left, the control on the right */
 function Line({ label, hint, children }: { label: ReactNode; hint?: string; children: ReactNode }) {
+  // a list or slider on the right is called by the words on the left, for those who hear the page instead of seeing it
+  const id = useId()
+  const named = (el: HTMLElement | null) => el?.querySelectorAll('select, input').forEach((x) => { if (!x.hasAttribute('aria-label') && !(x as HTMLInputElement).labels?.length) x.setAttribute('aria-labelledby', id) })
   return (
     <div className="set-row">
-      <span className="set-label">{label}{hint && <small className="muted block">{hint}</small>}</span>
-      <span className="set-ctl">{children}</span>
+      <span className="set-label" id={id}>{label}{hint && <small className="muted block">{hint}</small>}</span>
+      <span className="set-ctl" ref={named}>{children}</span>
     </div>
   )
 }
@@ -543,7 +546,7 @@ function AccountInfo({ a, sigs }: { a: Account; sigs: Signature[] }) {
       </div>
       <div className="row wrap">
         <span className="muted small label-w">{t.color}</span>
-        {COLORS.map((c) => <button key={c} className={`swatch ${a.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => up({ color: c })} />)}
+        {COLORS.map((c) => <button key={c} aria-label={c} aria-pressed={a.color === c} className={`swatch ${a.color === c ? 'on' : ''}`} style={{ background: c }} onClick={() => up({ color: c })} />)}
       </div>
       <label>{t.signature}
         <select value={a.signatureId || ''} onChange={(e) => up({ signatureId: e.target.value || null })}>
@@ -647,19 +650,19 @@ function AccountFolders({ a }: { a: Account }) {
       <p className="muted small">{t.ac_foldersHint}</p>
       {ROLE_ROWS.map(([role, label]) => (
         <div className="set-row" key={role}><span>{t[label]}</span>
-          <select value={a.roles[role] || ''} onChange={(e) => window.roarmail.updateAccount(a.id, { roles: { ...a.roles, [role]: e.target.value } })}>
+          <select aria-label={t[label] as string} value={a.roles[role] || ''} onChange={(e) => window.roarmail.updateAccount(a.id, { roles: { ...a.roles, [role]: e.target.value } })}>
             <option value="">{t.ac_serverChoice}</option>
             {list.map((f) => <option key={f.path} value={f.path}>{f.path}</option>)}
           </select>
         </div>
       ))}
       <div className="set-row"><span>{t.ac_eraseTrash}</span>
-        <select value={a.trashDays} onChange={(e) => window.roarmail.updateAccount(a.id, { trashDays: Number(e.target.value) })}>
+        <select aria-label={t.ac_eraseTrash} value={a.trashDays} onChange={(e) => window.roarmail.updateAccount(a.id, { trashDays: Number(e.target.value) })}>
           {ERASE_DAYS.map((n) => <option key={n} value={n}>{days(n)}</option>)}
         </select>
       </div>
       <div className="set-row"><span>{t.ac_eraseJunk}</span>
-        <select value={a.junkDays} onChange={(e) => window.roarmail.updateAccount(a.id, { junkDays: Number(e.target.value) })}>
+        <select aria-label={t.ac_eraseJunk} value={a.junkDays} onChange={(e) => window.roarmail.updateAccount(a.id, { junkDays: Number(e.target.value) })}>
           {ERASE_DAYS.map((n) => <option key={n} value={n}>{days(n)}</option>)}
         </select>
       </div>
@@ -909,7 +912,7 @@ function Fonts({ s, set }: { s: Settings; set: Set }) {
                 <div className="row" key={k}>
                   <span className="muted small label-w">{t[label]}</span>
                   {QUOTE_COLORS.map(([hex, name]) => (
-                    <button key={hex} className={`swatch ${s[k] === hex ? 'on' : ''}`} title={t[name]} style={{ background: hex }} onClick={() => set(k, hex)} />
+                    <button key={hex} aria-pressed={s[k] === hex} className={`swatch ${s[k] === hex ? 'on' : ''}`} title={t[name]} style={{ background: hex }} onClick={() => set(k, hex)} />
                   ))}
                 </div>
               ))}
