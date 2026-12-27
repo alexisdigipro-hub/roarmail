@@ -1415,6 +1415,9 @@ export class MailService {
     await this.run(accountId, async (c) => {
       const lock = await c.getMailboxLock(folder.path)
       try {
+        // a connection already in this folder does not open it anew, and what it knows of it is from then: asked first,
+        // so the count is today's (28 Dec 2026: mail the server had did not show until another folder was opened)
+        await c.noop()
         const mb = c.mailbox as any
         const uidValidity = Number(mb.uidValidity)
         if (folder.uidvalidity && folder.uidvalidity !== uidValidity) { this.dropFolderMessages(folderId); changed = true }
@@ -1427,8 +1430,11 @@ export class MailService {
             range = uids.slice(-FIRST_SYNC_LIMIT)
             if (!range.length) range = null
           }
-        } else if (mb.uidNext > max + 1) {
-          range = `${max + 1}:*`
+        } else if (mb.exists) {
+          // never by mb.uidNext, which the library keeps as it was when the folder was opened; "n:*" always answers with
+          // the last mail too, so only what is really newer counts
+          const newer = (((await c.search({ uid: `${max + 1}:*` }, { uid: true })) || []) as number[]).filter((u) => u > max)
+          if (newer.length) range = newer
         }
 
         // flags of what we already have, and what disappeared on the server. A folder can hold tens of thousands of
@@ -1488,7 +1494,7 @@ export class MailService {
           }
         }
         if ((mb.exists || 0) !== folder.total) changed = true
-        this.db.prepare('update folders set uidvalidity = ?, uidnext = ?, total = ? where id = ?').run(uidValidity, mb.uidNext || null, mb.exists || 0, folderId)
+        this.db.prepare('update folders set uidvalidity = ?, uidnext = ?, total = ? where id = ?').run(uidValidity, Math.max(Number(mb.uidNext) || 0, Array.isArray(range) ? Number(range[range.length - 1]) + 1 : 0) || null, mb.exists || 0, folderId)
         if (changed) this.recount(folderId)
       } finally {
         lock.release()

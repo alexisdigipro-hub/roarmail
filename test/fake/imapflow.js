@@ -11,11 +11,14 @@ const people = (v) => v.split(/,(?![^<]*>)/).map((x) => x.trim()).filter(Boolean
 function put(box, raw, flags = []) { const text = String(raw); const m = { uid: box.next++, raw: text, flags: new Set(flags), date: new Date(head(text, 'date') || Date.now()) }; box.mails.push(m); return m }
 class ImapFlow extends EventEmitter {
   constructor(o) { super(); this.server = serverOf(o.auth.user); (this.server.lines ||= []).push(this); this.usable = true; this.namespace = { prefix: '' } }
-  async connect() {} async logout() { this.usable = false } close() { this.usable = false } async noop() { if (this.dead) await new Promise(() => {}) } async idle() { return true }
+  async connect() {} async logout() { this.usable = false } close() { this.usable = false } async noop() { if (this.dead) await new Promise(() => {}); if (this.mailbox) this.mailbox.exists = this.box.mails.length } async idle() { return true }
   async list() { return [...this.server.boxes.keys()].map((p) => ({ path: p, name: p, delimiter: '/', specialUse: USE[p], flags: new Set(), listed: true })) }
   async status(p) { const b = this.server.boxes.get(p); return { messages: b.mails.length, unseen: b.mails.filter((m) => !m.flags.has('\\Seen')).length, uidNext: b.next } }
-  async getMailboxLock(p) { if (this.dead) await new Promise(() => {}); if (this.server.fail > 0) { this.server.fail--; throw new Error('Connection not available') } const b = this.server.boxes.get(p); if (!b) throw new Error('no such mailbox'); this.box = b; this.mailbox = { path: p, exists: b.mails.length, uidValidity: 1n, uidNext: b.next }; return { release() {} } }
-  async mailboxOpen(p) { await this.getMailboxLock(p); return this.mailbox }
+  async getMailboxLock(p, anew) { if (this.dead) await new Promise(() => {}); if (this.server.fail > 0) { this.server.fail--; throw new Error('Connection not available') } const b = this.server.boxes.get(p); if (!b) throw new Error('no such mailbox'); 
+    // as the real library: a folder already open is not opened anew, and its uidNext stays what it was then
+    if (this.box === b && this.mailbox?.path === p && !anew) return { release() {} }
+    this.box = b; this.mailbox = { path: p, exists: b.mails.length, uidValidity: 1n, uidNext: b.next }; return { release() {} } }
+  async mailboxOpen(p) { await this.getMailboxLock(p, true); return this.mailbox }
   pick(range) {
     const parts = Array.isArray(range) ? range.map(String) : String(range).split(',')
     return this.box.mails.filter((m) => parts.some((q) => { const [a, b] = q.split(':'); return b === undefined ? m.uid === +a : m.uid >= +a && (b === '*' || m.uid <= +b) }))

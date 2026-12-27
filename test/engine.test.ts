@@ -252,6 +252,24 @@ test('new mail: with no notice at all, bringing RoarMail to the front finds it',
   assert.ok(!c.inbox().some((r) => r.subject === 'Later'), 'and not when mail comes only when asked')
 })
 
+// 28 Dec 2026, two mails on the server that the Inbox did not show: the connection was resting in the Inbox already, so
+// the library did not open it anew and its "next number" was an old one, and the check took it for "nothing new"
+test('new mail: it is found when the connection is already in the Inbox', async () => {
+  const c = await live('Old')
+  await c.mail.syncFolder(c.acc.id, c.mail.folderByRole(c.acc.id, 'inbox').id, false)
+  for (const s of ['First', 'Second']) {
+    c.arrive(s); await c.mail.checkInbox(c.acc.id, 'live')
+    assert.ok(c.inbox().some((r) => r.subject === s), `${s} shows`)
+  }
+})
+
+test('new mail: the first mail of an empty Inbox is found the same way', async () => {
+  const c = await live()
+  await c.mail.syncFolder(c.acc.id, c.mail.folderByRole(c.acc.id, 'inbox').id, false)
+  c.arrive('Fresh'); await c.mail.checkInbox(c.acc.id, 'live')
+  assert.deepEqual(c.inbox().map((r) => r.subject), ['Fresh'])
+})
+
 test('new mail: two notices together bring each mail once', async () => {
   const c = await live('Old')
   c.arrive('A'); c.mail.checkInbox(c.acc.id, 'live'); c.arrive('B'); c.mail.checkInbox(c.acc.id, 'live')
