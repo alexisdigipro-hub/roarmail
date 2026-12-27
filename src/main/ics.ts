@@ -45,6 +45,8 @@ export function parseIcs(text: string): IcsComp | null {
     const p = parseLine(line)
     const top = stack[stack.length - 1]
     if (p.name === 'BEGIN') {
+      // a real calendar nests three or four deep; one made to go on for ever would hold the window
+      if (stack.length > 12) return null
       const c: IcsComp = { name: p.value.trim().toUpperCase(), props: [], comps: [], raw: [line] }
       top.comps.push(c)
       for (const s of stack.slice(1)) s.raw.push(line)

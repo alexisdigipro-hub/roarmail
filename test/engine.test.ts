@@ -23,7 +23,7 @@ const { serverOf, put } = req(fake('imapflow.js'))
 const post = () => (globalThis as any).MAIL_POST as { sent: { envelope: any; raw: string }[]; fail: string | null }
 
 const open: any[] = []
-after(() => { for (const s of open) { clearInterval(s.ticker); clearInterval(s.poll) } fs.rmSync(out, { recursive: true, force: true }) })
+after(() => { for (const s of open) { clearInterval(s.ticker); clearInterval(s.poll); for (const x of s.retry.values()) clearTimeout(x) } fs.rmSync(out, { recursive: true, force: true }) })
 
 /** a computer of its own: its data folder, its database, its engine */
 function computer() {
@@ -139,6 +139,59 @@ test('a draft closed and opened again keeps its Bcc and its file', async () => {
   const d = await c.mail.draftFromMessage(c.mail.list({ accountId: c.acc.id, role: 'drafts' })[0].id)
   assert.equal(d.bcc, 'secret@north.gr')
   assert.deepEqual(d.attachments.map((p: string) => path.basename(p)), ['plan.txt'])
+})
+
+// ---------- what the service of 28 Dec 2026 found ----------
+test('the files of a reopened draft outlive a restart, and go when nobody needs them', async () => {
+  const c = await withAccount()
+  const file = path.join(c.dir!, 'plan.txt'); fs.writeFileSync(file, 'the plan')
+  c.mail.saveDraft(draft(c.acc.id, { attachments: [file] }), true)
+  await settle(() => c.mail.list({ accountId: c.acc.id, role: 'drafts' }).length === 1, 'it is in Drafts')
+  const d = await c.mail.draftFromMessage(c.mail.list({ accountId: c.acc.id, role: 'drafts' })[0].id)
+  assert.ok(d.attachments[0].startsWith(c.dir!), 'kept in RoarMail\'s own folder')
+  const id = c.mail.saveDraft(d, false)
+  c.mail.tidyDraftFiles()
+  assert.ok(fs.existsSync(d.attachments[0]))
+  c.mail.discardDraft(id); c.mail.tidyDraftFiles()
+  assert.ok(!fs.existsSync(d.attachments[0]))
+})
+test('a draft that lost its file never takes the place of the copy that has it', async () => {
+  const c = await withAccount()
+  const told: string[] = []; c.mail.alert = (_: string, b: string) => told.push(b)
+  const file = path.join(c.dir!, 'plan.txt'); fs.writeFileSync(file, 'the plan')
+  c.mail.saveDraft(draft(c.acc.id, { attachments: [file] }), true)
+  await settle(() => c.mail.list({ accountId: c.acc.id, role: 'drafts' }).length === 1, 'it is in Drafts')
+  const d = await c.mail.draftFromMessage(c.mail.list({ accountId: c.acc.id, role: 'drafts' })[0].id)
+  fs.rmSync(d.attachments[0])
+  c.mail.saveDraft({ ...d, subject: 'Changed' }, true)
+  await settle(() => told.length, 'the person is told')
+  await new Promise((r) => setTimeout(r, 1300))
+  assert.equal(c.box('Drafts').filter((m) => m.raw.includes('plan.txt')).length, 1)
+})
+test('an address the server refused is said', async () => {
+  const c = await withAccount(); now(c.mail)
+  const told: string[] = []; c.mail.alert = (_: string, b: string) => told.push(b)
+  ;(post() as any).rejected = ['nikos@north.gr']
+  try { c.mail.send(draft(c.acc.id)); await settle(() => told.some((x) => x.includes('nikos@north.gr')), 'told') } finally { (post() as any).rejected = [] }
+})
+test('a delete whose Trash is gone deletes nothing', async () => {
+  const c = await withAccount('One')
+  await c.mail.act([c.inbox()[0].id], 'trash')
+  c.mail.db.prepare(`delete from folders where role = 'trash'`).run()
+  c.mail.db.prepare('update operations set run_at = 0').run()
+  await settle(() => c.inbox().length === 1, 'the mail is back')
+  assert.equal(c.box('INBOX').length, 1)
+})
+test('the account keeps its signature after a sync, and the newer text wins', async () => {
+  const c = await withAccount(), b = computer()
+  const s = c.mail.saveSignature({ id: '', name: 'S', html: 'old' })
+  carry(c, b)
+  c.mail.db.prepare('update identities set signature_id = ?').run(s.id)
+  await wait(); c.mail.saveSignature({ id: s.id, name: 'S', html: 'new' })
+  carry(b, c)
+  assert.equal(c.mail.db.prepare('select signature_id from identities').get().signature_id, s.id)
+  assert.equal(c.mail.signatures()[0].html, 'new')
+  carry(c, b); assert.equal(b.mail.signatures()[0].html, 'new')
 })
 
 // ---------- two computers, one Roar Account ----------

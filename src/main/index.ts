@@ -420,10 +420,10 @@ if (process.defaultApp) { if (process.argv.length >= 2) app.setAsDefaultProtocol
 else app.setAsDefaultProtocolClient('roarmail')
 app.on('activate', () => show())
 app.on('before-quit', () => { quitting = true })
-// what was written to the temp folder to open, print or forward goes when RoarMail quits (service, 2 Dec 2026)
+// what was written to the temp folder to open or print goes when RoarMail quits (service, 2 Dec 2026)
 app.on('will-quit', () => {
   try {
-    for (const f of fs.readdirSync(os.tmpdir())) if (/^roarmail-(fwd-|print-)?[A-Za-z0-9]{6}$/.test(f)) { try { fs.rmSync(path.join(os.tmpdir(), f), { recursive: true, force: true }) } catch { /* in use */ } }
+    for (const f of fs.readdirSync(os.tmpdir())) if (/^roarmail-(print-)?[A-Za-z0-9]{6}$/.test(f)) { try { fs.rmSync(path.join(os.tmpdir(), f), { recursive: true, force: true }) } catch { /* in use */ } }
   } catch { /* no temp folder */ }
 })
 
@@ -997,6 +997,8 @@ app.whenReady().then(() => {
   // (window closed or in the background and nobody at the computer for two minutes), then RoarMail opens again
   setInterval(() => {
     if (!mail.settings().autoUpdate || updater.getState().status !== 'ready') return
+    // never while a message is being written in a window of its own (28 Dec 2026)
+    if (composeWins.size) return
     const away = !win || !win.isVisible() || (!win.isFocused() && powerMonitor.getSystemIdleTime() >= 120)
     if (away) updater.restart(() => { quitting = true })
   }, 60e3)

@@ -242,6 +242,9 @@ const transient = (code: string) => code === 'network' || code === 'host' || cod
 export let mailProbe: (row: Record<string, unknown>) => void = () => {}
 export const setMailProbe = (f: (row: Record<string, unknown>) => void) => { mailProbe = f }
 
+/** where the files of a forward or a reopened draft wait until it is sent */
+const draftFiles = () => path.join(app.getPath('userData'), 'draft-files')
+
 export class MailService {
   private worker = new Map<string, ImapFlow>()
   private communityTimer: ReturnType<typeof setInterval> | null = null
@@ -280,6 +283,7 @@ export class MailService {
   private lastDraftPush = 0
   private snoozeTokens = new Map<string, string[]>()
   private wakeTried = new Set<string>()
+  private wakeAsked = new Map<string, number>()
   /** your own addresses and the people you know, kept a few seconds (they were read again for every message judged) */
   private ownKept: { at: number; set: Set<string> } | null = null
   private knownKept: { at: number; set: Set<string> } | null = null
@@ -573,8 +577,16 @@ export class MailService {
     }
     const T = b.tables, ids = new Map<string, string>(), fresh: string[] = []
     this.db.transaction(() => {
-      for (const s of T.signatures || []) put('signatures', s)
-      for (const x of T.templates || []) put('templates', x)
+      // changed in place, never replaced: `insert or replace` deletes the row first, and with it went every account's
+      // choice of signature. From another computer only what is newer than here comes in (service, 28 Dec 2026)
+      const merge = (t: 'signatures' | 'templates', fields: string[]) => (r: Row) => {
+        const here = this.db.prepare(`select updated_at from ${t} where id = ?`).get(r.id) as Row | undefined
+        if (!here) return put(t, r)
+        if (!restartAll && Number(here.updated_at || 0) >= Number(r.updated_at || 0)) return
+        this.db.prepare(`update ${t} set ${fields.map((f) => `${f} = ?`).join(', ')}, updated_at = ? where id = ?`).run(...fields.map((f) => r[f] ?? (f === 'subject' ? null : '')), Number(r.updated_at) || now(), r.id)
+      }
+      ;(T.signatures || []).forEach(merge('signatures', ['name', 'html']))
+      ;(T.templates || []).forEach(merge('templates', ['name', 'subject', 'html']))
       for (const x of T.rules || []) put('rules', x)
       for (const x of T.smart_folders || []) put('smart_folders', x)
       // a downloads folder that this computer does not have is left as it is here
@@ -861,7 +873,18 @@ export class MailService {
     this.syncSoon.set(k, setTimeout(() => { this.syncSoon.delete(k); this.syncFolder(accountId, folderId, false).catch(() => {}) }, ms))
   }
 
+  /** the files of forwards and reopened drafts nobody needs any more (not in a draft, not in the outbox) */
+  tidyDraftFiles() {
+    try {
+      for (const f of fs.readdirSync(draftFiles())) {
+        if (this.db.prepare('select 1 from drafts where instr(attachments_json, ?) > 0 limit 1').get(f)) continue
+        fs.rmSync(path.join(draftFiles(), f), { recursive: true, force: true })
+      }
+    } catch { /* none yet */ }
+  }
+
   startAll() {
+    this.tidyDraftFiles()
     // two accounts at a time: nine connecting at once is what made the first seconds heavy (31 Oct 2026)
     this.startTwoAtATime(this.accounts().map((a) => a.id))
     this.schedulePoll()
@@ -913,7 +936,9 @@ export class MailService {
       const code = friendly(e)
       this.setState(id, transient(code) ? 'offline' : 'error', code)
       // a busy server gets its accounts back one by one, not all at the same second
-      this.scheduleRetry(id, code === 'busy' ? 45e3 + Math.random() * 60e3 : 30e3)
+      // a refused password is not knocked on every half minute, which servers answer by locking the account or the whole
+      // address; a new password starts the account at once by itself (service, 28 Dec 2026)
+      this.scheduleRetry(id, code === 'auth' ? 15 * 60e3 : code === 'busy' ? 45e3 + Math.random() * 60e3 : 30e3)
     }
   }
 
@@ -1770,7 +1795,10 @@ export class MailService {
       } finally { lock.release() }
     })
     if (!src) throw new Error('message not found on the server')
-    fs.writeFileSync(file, src)
+    // whole or not at all: half a file left by a full disk or a crash was read as the mail for ever after. A disk with no
+    // room does not stop the mail from being read (service, 28 Dec 2026)
+    const part = `${file}.${process.pid}.part`
+    try { fs.writeFileSync(part, src); fs.renameSync(part, file) } catch { try { fs.rmSync(part, { force: true }) } catch { /* nothing written */ } }
     return src
   }
 
@@ -2878,6 +2906,9 @@ export class MailService {
     const kind = op.kind as string
     try {
       let target: Row | undefined = p.targetId ? this.db.prepare('select * from folders where id = ?').get(p.targetId) as Row : undefined
+      // the folder it was going to is gone (renamed or deleted elsewhere meanwhile): a Trash that is not there must not
+      // turn a delete that can be undone into one for good (service, 28 Dec 2026)
+      if (p.targetId && !target) throw new Error('The folder this was going to is not there any more. Nothing was done; try again.')
       if (kind === 'archive' && !target) target = await this.ensureArchive(op.account_id)
       let flagOk: unknown = true
       await this.run(op.account_id, async (c) => {
@@ -3028,7 +3059,7 @@ export class MailService {
     try { await this.pushDraftNow(r) } finally { this.pushing.delete(r.id) }
   }
   private async pushDraftNow(r: Row) {
-    const d = this.draftOf(r)
+    const d = this.draftOf(r), lost = this.missingFiles(d)
     // an account with no Drafts folder gets one, as it gets an Archive (1 Dec 2026: the draft stayed on this computer
     // only and showed nowhere)
     const folder = this.folderByRole(d.accountId, 'drafts') || await this.ensureDrafts(d.accountId).catch(() => undefined)
@@ -3040,7 +3071,10 @@ export class MailService {
     const raw = await node.build() as Buffer
     await this.run(d.accountId, (c) => c.append(folder.path, raw, ['\\Draft', '\\Seen']))
     this.db.prepare('delete from drafts where id = ?').run(r.id)
-    if (d.replacesMessageId) this.dropServerMessage(d.replacesMessageId)
+    // a file that could not go along: the older copy on the server still has it, so it stays, and the person is told
+    // (service, 28 Dec 2026: the new copy went up without the file and the old one was deleted)
+    if (lost.length) this.alert('RoarMail', `📎 ${lost.join(', ')} · ${d.subject || ''}`)
+    else if (d.replacesMessageId) this.dropServerMessage(d.replacesMessageId)
     this.syncFolder(d.accountId, folder.id, false).catch(() => {})
   }
 
@@ -3051,7 +3085,10 @@ export class MailService {
     const { mail } = await this.parsed(id)
     const list = (mail.attachments || []).filter((a: any) => !(a.related || (a.contentDisposition === 'inline' && a.cid)) && !(isCalendar(a) && !a.filename))
     if (!list.length) return []
-    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'roarmail-fwd-'))
+    // in RoarMail's own folder, not the computer's temporary one, which is emptied at quit: a forward waiting to be sent
+    // or a draft kept for later lost its files with it (service, 28 Dec 2026)
+    fs.mkdirSync(draftFiles(), { recursive: true })
+    const dir = fs.mkdtempSync(path.join(draftFiles(), 'f-'))
     const out: string[] = []
     list.forEach((a: any, i: number) => {
       let name = safeName(a.filename || `attachment-${i + 1}`)
@@ -3072,7 +3109,7 @@ export class MailService {
       accountId: row.account_id, to: addrs(mail.to), cc: addrs(mail.cc), bcc: addrs(mail.bcc), subject: mail.subject || '',
       html, text: mail.text || '', inReplyTo: mail.inReplyTo || undefined, references: refs || undefined, replacesMessageId: id,
       // its files come along: the copy on the server is deleted once this draft is saved or sent
-      attachments: await this.attachmentFiles(id).catch(() => []),
+      attachments: await this.attachmentFiles(id),
     }
   }
 
@@ -3174,7 +3211,10 @@ export class MailService {
       const raw = await mail.compile().build()
       const envelope = mail.compile().getEnvelope()
       const t = smtpTransport(this.cfgOf(r), await this.cred(r))
-      try { await t.sendMail({ envelope, raw }) } finally { t.close() }
+      let refused: string[] = []
+      try { const info = await t.sendMail({ envelope, raw }) as any; refused = (info?.rejected || []).map((x: any) => String(x?.address || x)) } finally { t.close() }
+      // the server took the mail but not for everyone: said, with the addresses (service, 28 Dec 2026)
+      if (refused.length) this.alert('RoarMail', `⚠️ ✉︎ ✕ ${refused.join(', ')} · ${d.subject || ''}`)
 
       // sent: the draft goes, the people written to are remembered for autocomplete
       this.db.prepare('delete from drafts where id = ?').run(dr.id)
@@ -3301,7 +3341,13 @@ export class MailService {
         where mf.folder_id = ? and m.message_id = ? and m.pending_op is null limit 1`).get(folder.id, s.header_id) as Row
       if (!msg) {
         // not seen in Snoozed yet: read the folder once; if it is still not there, it was moved by hand
-        if (folder && !this.wakeTried.has(s.id)) { this.wakeTried.add(s.id); this.syncFolder(s.account_id, folder.id, false).catch(() => {}); continue }
+        // (only a look that worked counts: with no connection it is asked again every minute, 28 Dec 2026)
+        if (folder && !this.wakeTried.has(s.id)) {
+          if (now() - (this.wakeAsked.get(s.id) || 0) < 60e3) continue
+          this.wakeAsked.set(s.id, now())
+          this.syncFolder(s.account_id, folder.id, false).then(() => { this.wakeTried.add(s.id) }).catch(() => {})
+          continue
+        }
         this.db.prepare(`update snoozed set status = 'woken' where id = ?`).run(s.id)
         continue
       }
