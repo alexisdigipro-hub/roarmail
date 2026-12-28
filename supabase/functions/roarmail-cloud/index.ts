@@ -554,13 +554,23 @@ async function msPoll(user: string, b: any) {
   return await keepNew(user, email, cfg, j.refresh_token || '', { access: j.access_token }, 'Outlook')
 }
 
+/** signed in all the way: the second step done when the account has one, and not suspended (roar_aal_ok, the rule the
+ *  tables follow). No answer counts as no (service, 28 Dec 2026) */
+async function through(token: string) {
+  try {
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/roar_aal_ok`, { method: 'POST', body: '{}',
+      headers: { apikey: Deno.env.get('SUPABASE_ANON_KEY') || '', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } })
+    return r.ok && (await r.json()) === true
+  } catch { return false }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return reply({ error: 'POST only' }, 405)
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
-  const { data: au } = await sb.auth.getUser(token)
+  const [{ data: au }, ok] = await Promise.all([sb.auth.getUser(token), through(token)])
   const user = au?.user?.id
-  if (!user) return reply({ error: 'Sign in first' }, 401)
+  if (!user || !ok) return reply({ error: 'Sign in first' }, 401)
   let b: any = {}
   try { b = await req.json() } catch { return reply({ error: 'Bad request' }, 400) }
   const act = String(b.action || '')

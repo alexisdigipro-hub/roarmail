@@ -26,6 +26,8 @@ export function auth(env) {
     /** the verified two-step factors of a signed-in person (TOTP) */
     async factors(access) {
       const r = await fetch(`${base}/user`, { headers: { ...head, Authorization: `Bearer ${access}` } })
+      // not known is not the same as none: without the answer nobody goes past the second step
+      if (!r.ok) throw new Error('RoarMe is busy. Try again in a moment.')
       const j = await json(r)
       return (j.factors || []).filter((f) => f.status === 'verified' && f.factor_type === 'totp')
     },

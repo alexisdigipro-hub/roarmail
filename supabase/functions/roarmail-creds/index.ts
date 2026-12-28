@@ -25,6 +25,16 @@ async function sameKey(a: string, b: string) {
   return d === 0
 }
 
+/** signed in all the way: the second step done when the account has one, and not suspended (roar_aal_ok, the rule the
+ *  tables follow). No answer counts as no (service, 28 Dec 2026) */
+async function through(token: string) {
+  try {
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/roar_aal_ok`, { method: 'POST', body: '{}',
+      headers: { apikey: Deno.env.get('SUPABASE_ANON_KEY') || '', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } })
+    return r.ok && (await r.json()) === true
+  } catch { return false }
+}
+
 Deno.serve(async (req) => {
   const key = await getKey()
   if (!key || !(await sameKey(req.headers.get('x-live-key') || '', key))) return reply({ error: 'No' }, 401)
@@ -48,6 +58,7 @@ Deno.serve(async (req) => {
     watching = !!w?.enabled && !(w.muted || []).includes(account)
   }
   if (!user || (au?.user?.id !== user && !watching)) return reply({ error: 'Sign in first' }, 401)
+  if (!watching && !(await through(token))) return reply({ error: 'Sign in first' }, 401)
   const { data: row } = await sb.from('roarmail_cloud').select('cfg, email').eq('user_id', user).eq('account_id', account).maybeSingle()
   if (!row) return reply({ error: 'missing' }, 404)
   const { data: secret } = await sb.rpc('roarmail_cloud_secret', { p_user: user, p_account: account })
