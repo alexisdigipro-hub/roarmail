@@ -19,6 +19,11 @@ export const NEWS: Release[] = [
     sections: [
       { where: 'all', items: [
         { en: 'New mail that did not show until you opened another folder or restarted RoarMail now shows at once.', el: 'Νέα mail που δεν φαίνονταν μέχρι να ανοίξεις άλλο φάκελο ή να ξανανοίξεις το RoarMail εμφανίζονται πια αμέσως.' },
+        { en: 'The files of a forward, or of a draft you open again, stay with it even if RoarMail closes before it is sent.', el: 'Τα αρχεία μιας προώθησης, ή ενός πρόχειρου που ξανανοίγεις, μένουν μαζί του ακόμα κι αν το RoarMail κλείσει πριν σταλεί.' },
+        { en: 'If the server refuses one of the addresses, RoarMail tells you which.', el: 'Αν ο server αρνηθεί μία από τις διευθύνσεις, το RoarMail σου λέει ποια.' },
+        { en: 'With images blocked, Reply and Forward give nothing away to the sender either.', el: 'Με τις εικόνες μπλοκαρισμένες, ούτε η Απάντηση και η Προώθηση δίνουν κάτι στον αποστολέα.' },
+        { en: 'The signature of each account stays as you chose it after a sync.', el: 'Η υπογραφή κάθε λογαριασμού μένει όπως τη διάλεξες μετά από συγχρονισμό.' },
+        { en: 'In a narrow window a click on a mail opens it, and titles are whole.', el: 'Σε στενό παράθυρο το κλικ σε ένα mail το ανοίγει, και οι τίτλοι φαίνονται ολόκληροι.' },
       ] },
     ],
   },
