@@ -22,6 +22,9 @@ const say = (e) => {
   return m.slice(0, 200)
 }
 
+// imapflow answers false, never throws, when the server refuses a move or a delete: said out loud, so the mail comes back
+// on the screen instead of looking gone (service, 28 Dec 2026)
+const must = (r) => { if (r === false) throw new Error('The mail server refused this. Nothing changed.'); return r }
 // ---- credentials, asked from RoarMe's own vault --------------------------------------------------------------------
 const credCache = new Map() // user|account -> { at, v }
 const credAsk = new Map() // user|account -> the ask in flight, shared by every call that needs it at the same moment
@@ -262,8 +265,8 @@ async function handle(user, b) {
       if (act === 'flag') {
         const f = b.flag === 'flagged' ? '\\Flagged' : '\\Seen'
         if (b.on) await c.messageFlagsAdd(uid, [f], { uid: true }); else await c.messageFlagsRemove(uid, [f], { uid: true })
-      } else if (act === 'move') await c.messageMove(uid, str(b.to, 500), { uid: true })
-      else { const to = str(b.trash, 500); if (to && to !== path) await c.messageMove(uid, to, { uid: true }); else await c.messageDelete(uid, { uid: true }) }
+      } else if (act === 'move') must(await c.messageMove(uid, str(b.to, 500), { uid: true }))
+      else { const to = str(b.trash, 500); if (to && to !== path) must(await c.messageMove(uid, to, { uid: true })); else must(await c.messageDelete(uid, { uid: true })) }
     })
     return { body: { ok: true } }
   }
@@ -276,8 +279,8 @@ async function handle(user, b) {
       for (let i = 0; i < uids.length; i += 400) {
         const set = uids.slice(i, i + 400).join(',')
         if (op === 'flag') { const f = b.flag === 'flagged' ? '\\Flagged' : '\\Seen'; if (b.on) await c.messageFlagsAdd(set, [f], { uid: true }); else await c.messageFlagsRemove(set, [f], { uid: true }) }
-        else if (op === 'move') await c.messageMove(set, str(b.to, 500), { uid: true })
-        else if (op === 'delete') { const to = str(b.trash, 500); if (to && to !== path) await c.messageMove(set, to, { uid: true }); else await c.messageDelete(set, { uid: true }) }
+        else if (op === 'move') must(await c.messageMove(set, str(b.to, 500), { uid: true }))
+        else if (op === 'delete') { const to = str(b.trash, 500); if (to && to !== path) must(await c.messageMove(set, to, { uid: true })); else must(await c.messageDelete(set, { uid: true })) }
       }
     })
     return { body: { ok: true, n: uids.length } }
@@ -287,7 +290,7 @@ async function handle(user, b) {
       await c.mailboxOpen(path)
       const uids = ((await c.search({ all: true }, { uid: true })) || []).sort((x, y) => y - x)
       const t0 = Date.now(); let gone = 0
-      for (let i = 0; i < uids.length && Date.now() - t0 < 60e3; i += 500) { const part = uids.slice(i, i + 500); await c.messageDelete(part.join(','), { uid: true }); gone += part.length }
+      for (let i = 0; i < uids.length && Date.now() - t0 < 60e3; i += 500) { const part = uids.slice(i, i + 500); must(await c.messageDelete(part.join(','), { uid: true })); gone += part.length }
       return { ok: true, gone, left: Math.max(0, uids.length - gone) }
     })
     return { body: r }
@@ -350,16 +353,19 @@ async function startWatch(user, a, block) {
     w.c = c; w.starting = false
     const run = () => { w.chain = w.chain.then(() => checkNew(w)).catch((e) => console.log('watch check', a.account, say(e))) }
     c.on('exists', () => setTimeout(run, 300))
-    c.on('close', () => { if (watch.get(k) === w) watch.delete(k); setTimeout(() => startWatch(user, { account: w.account, last: w.last, validity: w.validity }, w.block).catch(() => {}), 30e3).unref?.() })
+    // only the watch still wanted comes back: one stopped on purpose (an account removed, notifications off) stays stopped
+    c.on('close', () => { if (watch.get(k) !== w) return; watch.delete(k); setTimeout(() => startWatch(user, { account: w.account, last: w.last, validity: w.validity }, w.block).catch(() => {}), 30e3).unref?.() })
     run() // mail that came while no one was listening
   } catch (e) {
     watch.delete(k)
+    // a password the server refused is asked for anew, not tried again for twelve hours
+    if (e?.authenticationFailed) credCache.delete(k)
     console.log('watch start', a.account, say(e))
   }
 }
 async function setWatch(user, accounts, block) {
   const want = new Set(accounts.map((a) => `${user}|${a.account}`))
-  for (const [k, w] of watch) if (w.user === user && !want.has(k)) { watch.delete(k); try { w.c?.logout() } catch { /* gone */ } }
+  for (const [k, w] of watch) if (w.user === user && !want.has(k)) { watch.delete(k); credCache.delete(k); try { w.c?.logout() } catch { /* gone */ } }
   await Promise.all(accounts.map((a) => startWatch(user, a, block)))
   return { watching: [...watch.values()].filter((w) => w.user === user && w.c?.usable).map((w) => w.account) }
 }
