@@ -849,6 +849,7 @@ app.whenReady().then(() => {
   // RoarMe: the account, sharing into chats, tasks and the calendar
   const roarme = new RoarMe(() => { emit({ type: 'roarme' }); roarAccount?.nudge() })
   setMailProbe((row) => roarme.probe(row))
+  mail.roarToken = async () => (await roarme.account())?.token || null
   // the Roar Account (3 Nov 2026): RoarMail's setup synced to every computer signed in, and the ✦ AI
   roarAccount = new RoarAccount(mail, roarme, () => emit({ type: 'roarSync' }))
   roarAccount.start()

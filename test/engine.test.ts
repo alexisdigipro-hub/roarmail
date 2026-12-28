@@ -395,3 +395,18 @@ test('recently seen: the last ones opened, newest first', async () => {
   for (const s of ['One', 'Three']) { c.mail.sawMail(k(s)); await new Promise((r) => setTimeout(r, 3)) }
   assert.deepEqual(c.mail.list({ accountId: 'all', role: 'recent' }).map((r: any) => r.subject), ['Three', 'One'])
 })
+
+test('the shared spam list hears from the person, and old blocks go once more after signing in', async () => {
+  const c = await withAccount('One')
+  const calls: { fn: string; token: any; n: number }[] = []
+  c.mail.rpc = async (fn: string, body: any, token?: any) => { calls.push({ fn, token: token ?? null, n: body.p_items?.length || 0 }); return fn === 'roarmail_spam_list' ? [] : 1 }
+  c.mail.roarToken = async () => null
+  await c.mail.shareBlocks([{ kind: 'email', value: 'spam@bad.gr' }], true)
+  assert.equal(calls[0].token, null, 'signed out: no account in it')
+  c.mail.db.prepare(`insert into contacts (email, blocked) values ('spam@bad.gr', 1) on conflict(email) do update set blocked = 1`).run()
+  await c.mail.refreshCommunity()
+  c.mail.roarToken = async () => 'T'
+  calls.length = 0
+  await c.mail.refreshCommunity(); await c.mail.refreshCommunity()
+  assert.deepEqual(calls.filter((x) => x.fn === 'roarmail_spam_report'), [{ fn: 'roarmail_spam_report', token: 'T', n: 1 }], 'signed in: once, as the person')
+})

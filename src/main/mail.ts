@@ -2276,31 +2276,39 @@ export class MailService {
     return MailService.sha(`roarmail:${id}`)
   }
 
-  private async rpc(fn: string, body: unknown): Promise<any> {
+  /** the signed-in Roar Account's token, set by index.ts; null when signed out */
+  roarToken: () => Promise<string | null> = async () => null
+
+  private async rpc(fn: string, body: unknown, token?: string | null): Promise<any> {
     const r = await net.fetch(`${MailService.SB_URL}/rest/v1/rpc/${fn}`, {
       method: 'POST', body: JSON.stringify(body),
-      headers: { apikey: MailService.SB_KEY, Authorization: `Bearer ${MailService.SB_KEY}`, 'Content-Type': 'application/json' },
+      headers: { apikey: MailService.SB_KEY, Authorization: `Bearer ${token || MailService.SB_KEY}`, 'Content-Type': 'application/json' },
     })
     if (!r.ok) throw new Error(`shared list ${r.status}`)
     return r.json()
   }
 
-  /** tell the shared list about blocks (on) or unblocks (off) */
+  /** tell the shared list about blocks (on) or unblocks (off). With a Roar Account the report goes as the person, so the
+   *  server gives it their one voice (supabase/service-dec28.sql): only those count for the others */
   private async shareBlocks(items: { kind: string; value: string }[], on: boolean) {
     if (!this.settings().shareBlocks) return
+    const token = await this.roarToken().catch(() => null)
     const list = items.filter((i) => i.value && (i.kind === 'email' || (i.kind === 'domain' && blockableDomain(i.value)) || (i.kind === 'name' && blockableName(i.value))))
     for (let i = 0; i < list.length; i += 50) {
-      await this.rpc('roarmail_spam_report', { p_reporter: this.reporter(), p_on: on, p_items: list.slice(i, i + 50).map((x) => ({ kind: x.kind, hash: MailService.print(x.kind, x.value) })) })
+      await this.rpc('roarmail_spam_report', { p_reporter: this.reporter(), p_on: on, p_items: list.slice(i, i + 50).map((x) => ({ kind: x.kind, hash: MailService.print(x.kind, x.value) })) }, token)
     }
   }
 
-  /** download the shared list; the first time, this copy's own blocks go up too */
+  /** download the shared list; the first time, and once more the first time a Roar Account is signed in, this copy's own
+   *  blocks go up too (the second gives the ones already there the person's voice) */
   async refreshCommunity() {
     if (!this.settings().shareBlocks) return
-    if (!(this.db.prepare(`select 1 from settings where key = 'sharedOnce'`).get())) {
+    const signed = !!(await this.roarToken().catch(() => null))
+    const sent = (this.db.prepare(`select value from settings where key = 'sharedOnce'`).get() as Row | undefined)?.value
+    if (!sent || (signed && sent !== 'voice')) {
       const mine = this.blockList().map((b) => ({ kind: b.kind as string, value: b.kind === 'name' ? b.label : b.value }))
       await this.shareBlocks(mine, true)
-      this.db.prepare(`insert into settings (key, value) values ('sharedOnce', '1') on conflict(key) do nothing`).run()
+      this.db.prepare(`insert into settings (key, value) values ('sharedOnce', ?) on conflict(key) do update set value = excluded.value`).run(signed ? 'voice' : '1')
     }
     const rows = await this.rpc('roarmail_spam_list', {}) as { hash: string; kind: string }[]
     if (!Array.isArray(rows)) return
