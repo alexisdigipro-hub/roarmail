@@ -2,7 +2,7 @@
 // two steps), what Claude will be able to do, Allow or Cancel. Roar's dark glass; buttons are real buttons.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
-export function page({ app, keep, error, email, mfa }) {
+export function page({ to, keep, error, email, mfa }) {
   const hidden = Object.entries(keep).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('')
   const fields = mfa
     ? `<input type="hidden" name="mfa" value="${esc(mfa)}">
@@ -22,6 +22,7 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;colo
 .mark{text-align:center;font-weight:300;letter-spacing:.2em;font-size:20px;margin:0}
 .mark b{font-weight:700;color:#3aa7e8}
 .sub{text-align:center;margin:4px 0 20px;color:#a9abb6;font-size:13px}
+.sub b{color:#e7e7ec;font-weight:600}
 .lead{margin:0 0 12px;color:#c9cad2;font-size:14px;text-align:center}
 .can{margin:0 0 18px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.05);font-size:13px;color:#c9cad2}
 .can b{color:#fff;font-weight:600}
@@ -39,10 +40,10 @@ button:active{transform:scale(.98)}
 </style></head><body>
 <form class="card" method="post" action="/authorize">
 <h1 class="mark">ROAR<b>ACCOUNT</b></h1>
-<p class="sub">${esc(app || 'Claude')} wants to reach your Roar apps</p>
+<p class="sub">Claude wants to reach your Roar apps<br><b>${/^claude\.(ai|com)$/.test(to) ? esc(to) : 'on this computer'}</b></p>
 <div class="can"><b>Claude will be able to</b><ul>
 <li>read and search your mail in RoarMail (the accounts you have in RoarMe)</li>
-<li>write drafts, mark, star and move mail. It never sends: you send the drafts yourself</li>
+<li>write drafts, mark, star and move mail. Nothing is sent without your yes</li>
 <li>read and search your RoarMe chats, and write replies into a chat's box. It never sends them</li>
 <li>read your PROjects and add or tick off their tasks</li>
 <li>see your RoarTransfer transfers and their downloads</li></ul></div>

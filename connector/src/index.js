@@ -33,7 +33,19 @@ const oauthErr = (error, description, status = 400) => j({ error, error_descript
 // mail_send is not listed and does not run, and everyone else keeps drafts only.
 const maySend = (env, me) => !!me && String(env.SEND_FOR || '').split(/[\s,]+/).includes(me)
 const now = () => Math.floor(Date.now() / 1000)
-const goodRedirect = (u) => { try { const x = new URL(u); return x.protocol === 'https:' || (x.protocol === 'http:' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(x.hostname)) } catch { return false } }
+// where the sign-in may be handed: Claude itself, or a program on the person's own computer (Claude Code). Anyone can
+// register a connection and call it Claude, so any other address is refused (service, 28 Dec 2026): a link with our own
+// sign-in page must never give someone's mail to a stranger's site. Checked again at sign-in, for connections
+// registered before this.
+const CLAUDE = new Set(['claude.ai', 'claude.com'])
+const goodRedirect = (u) => {
+  try {
+    const x = new URL(u)
+    if (x.username || x.password) return false
+    if (x.protocol === 'https:') return CLAUDE.has(x.hostname) && !x.port && x.pathname.startsWith('/api/')
+    return x.protocol === 'http:' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(x.hostname)
+  } catch { return false }
+}
 
 export default {
   async fetch(req, env) {
@@ -64,7 +76,7 @@ export default {
     if (url.pathname === '/register' && req.method === 'POST') {
       const b = await req.json().catch(() => ({}))
       const uris = (Array.isArray(b.redirect_uris) ? b.redirect_uris : []).map(String).slice(0, 10)
-      if (!uris.length || !uris.every(goodRedirect)) return oauthErr('invalid_redirect_uri', 'Give https redirect addresses.')
+      if (!uris.length || !uris.every(goodRedirect)) return oauthErr('invalid_redirect_uri', 'Only Claude can be connected to Roar.')
       const name = String(b.client_name || 'Claude').slice(0, 80)
       const client_id = await seal(key, 'client', { u: uris, n: name })
       return j({ client_id, client_name: name, redirect_uris: uris, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', client_id_issued_at: now() }, 201)
@@ -75,11 +87,11 @@ export default {
       const p = req.method === 'POST' ? Object.fromEntries(await req.formData()) : Object.fromEntries(url.searchParams)
       const client = await unseal(key, 'client', p.client_id)
       if (!client) return new Response('This connection was not set up right. Remove the connector in Claude and add it again.', { status: 400 })
-      if (!client.u.includes(p.redirect_uri)) return new Response('This return address is not the one the connector was set up with.', { status: 400 })
+      if (!client.u.includes(p.redirect_uri) || !goodRedirect(p.redirect_uri)) return new Response('This return address is not the one the connector was set up with.', { status: 400 })
       if (p.response_type && p.response_type !== 'code') return back(p, { error: 'unsupported_response_type' })
       if (!p.code_challenge || (p.code_challenge_method && p.code_challenge_method !== 'S256')) return back(p, { error: 'invalid_request', error_description: 'PKCE (S256) is needed.' })
       const keep = { client_id: p.client_id, redirect_uri: p.redirect_uri, state: p.state || '', code_challenge: p.code_challenge, code_challenge_method: 'S256', scope: p.scope || '', resource: p.resource || '' }
-      if (req.method === 'GET') return html(page({ app: client.n, keep }))
+      if (req.method === 'GET') return html(page({ to: new URL(p.redirect_uri).hostname, keep }))
       if (p.cancel) return back(p, { error: 'access_denied', error_description: 'The person said no.' })
       const A = auth(env)
       try {
@@ -94,7 +106,7 @@ export default {
           const f = await A.factors(session.access_token)
           if (f.length) {
             const half = await seal(key, 'half', { a: session.access_token, f: f[0].id, x: now() + 600 })
-            return html(page({ app: client.n, keep, mfa: half, email: p.email }))
+            return html(page({ to: new URL(p.redirect_uri).hostname, keep, mfa: half, email: p.email }))
           }
         }
         const code = await seal(key, 'code', {
@@ -103,7 +115,7 @@ export default {
         })
         return back(p, { code })
       } catch (e) {
-        return html(page({ app: client.n, keep, error: e.message, email: p.email, mfa: p.mfa }), 200)
+        return html(page({ to: new URL(p.redirect_uri).hostname, keep, error: e.message, email: p.email, mfa: p.mfa }), 200)
       }
     }
 

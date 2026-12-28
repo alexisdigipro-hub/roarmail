@@ -64,6 +64,10 @@ res = await call('/register', { method: 'POST', body: JSON.stringify({ redirect_
 assert.equal(res.status, 201)
 const { client_id } = await res.json()
 assert.equal((await call('/register', { method: 'POST', body: JSON.stringify({ redirect_uris: ['http://evil.example/cb'] }) })).status, 400)
+// a stranger's https site is refused too, whatever it calls itself; Claude Code's own address is fine
+for (const [u, st] of [['https://evil.example/cb', 400], ['https://claude.ai.evil.example/api/cb', 400], ['https://x@claude.ai/api/cb', 400], ['http://localhost:4312/callback', 201], ['https://claude.com/api/mcp/auth_callback', 201]]) {
+  assert.equal((await call('/register', { method: 'POST', body: JSON.stringify({ redirect_uris: [u], client_name: 'Claude' }) })).status, st, u)
+}
 
 const verifier = b64u(randomBytes(32)), challenge = b64u(createHash('sha256').update(verifier).digest())
 const q = { response_type: 'code', client_id, redirect_uri: 'https://claude.ai/api/mcp/auth_callback', state: 'st', code_challenge: challenge, code_challenge_method: 'S256' }
