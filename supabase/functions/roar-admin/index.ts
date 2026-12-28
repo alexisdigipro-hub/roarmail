@@ -8,6 +8,16 @@ const cors = {
 }
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
+/** signed in all the way: the second step done when the account has one, and not suspended (roar_aal_ok, the rule the
+ *  tables follow). No answer counts as no (service, 28 Dec 2026) */
+async function through(token: string) {
+  try {
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/roar_aal_ok`, { method: 'POST', body: '{}',
+      headers: { apikey: Deno.env.get('SUPABASE_ANON_KEY') || '', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } })
+    return r.ok && (await r.json()) === true
+  } catch { return false }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
@@ -16,6 +26,7 @@ Deno.serve(async (req) => {
     const who = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: req.headers.get('Authorization') || '', apikey: Deno.env.get('SUPABASE_ANON_KEY') || '' } })
     if (!who.ok) return reply({ error: 'signin' }, 401)
     const me = await who.json()
+    if (!(await through((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')))) return reply({ error: 'signin' }, 401)
     const H = { apikey: svc, Authorization: `Bearer ${svc}` }
     const rest = async (path: string) => { const r = await fetch(`${url}/rest/v1/${path}`, { headers: H }); return r.ok ? r.json() : [] }
     const admin = await rest(`roar_admins?user_id=eq.${me.id}&select=user_id`)

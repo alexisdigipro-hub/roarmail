@@ -20,6 +20,10 @@ async function who(env, token) {
   const r = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { Authorization: `Bearer ${token}`, apikey: env.SUPABASE_KEY } })
   if (!r.ok) return ''
   const user = (await r.json()).id || ''
+  // the second step done and not suspended, and a mail account in RoarMe to open: nobody else wakes a container
+  // (roarmail_live_ok, supabase/service-dec28.sql)
+  const ok = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/roarmail_live_ok`, { method: 'POST', body: '{}', headers: { Authorization: `Bearer ${token}`, apikey: env.SUPABASE_KEY, 'Content-Type': 'application/json' } })
+  if (!ok.ok || (await ok.json()) !== true) return ''
   if (user) { seen.set(token, { user, at: Date.now() }); if (seen.size > 500) seen.delete(seen.keys().next().value) }
   return user
 }

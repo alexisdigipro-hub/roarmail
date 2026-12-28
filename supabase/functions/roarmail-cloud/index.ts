@@ -427,11 +427,14 @@ async function blockSender(user: string, b: any) {
   const account = str(b.account, 80), path = str(b.path, 500), uid = Number(b.uid), junk = str(b.junk, 500)
   if (account && path && uid && junk && junk !== path) {
     const c = await open(user, account)
-    try { await c.mailboxOpen(path); await c.messageMove(String(uid), junk, { uid: true }) } finally { await close(c) }
+    try { await c.mailboxOpen(path); must(await c.messageMove(String(uid), junk, { uid: true })) } finally { await close(c) }
   }
   return { ok: true }
 }
 
+// imapflow answers false, never throws, when the server refuses a move or a delete: said out loud, so the mail comes back
+// on the screen instead of looking gone (service, 28 Dec 2026)
+const must = (r: any) => { if (r === false) throw new Error('The mail server refused this. Nothing changed.'); return r }
 /** Block everyone at a domain, never a mailbox provider like gmail.com (as RoarMail's shield.ts blockableDomain) */
 const PERSONAL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'yahoo.gr', 'ymail.com',
   'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'gmx.net', 'zoho.com', 'yandex.com', 'otenet.gr', 'hol.gr', 'windowslive.com'])
@@ -453,7 +456,7 @@ async function blockDomain(user: string, b: any) {
   const account = str(b.account, 80), path = str(b.path, 500), uid = Number(b.uid), junk = str(b.junk, 500)
   if (account && path && uid && junk && junk !== path) {
     const c = await open(user, account)
-    try { await c.mailboxOpen(path); await c.messageMove(String(uid), junk, { uid: true }) } finally { await close(c) }
+    try { await c.mailboxOpen(path); must(await c.messageMove(String(uid), junk, { uid: true })) } finally { await close(c) }
   }
   return { ok: true }
 }
@@ -551,13 +554,23 @@ async function msPoll(user: string, b: any) {
   return await keepNew(user, email, cfg, j.refresh_token || '', { access: j.access_token }, 'Outlook')
 }
 
+/** signed in all the way: the second step done when the account has one, and not suspended (roar_aal_ok, the rule the
+ *  tables follow). No answer counts as no (service, 28 Dec 2026) */
+async function through(token: string) {
+  try {
+    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/roar_aal_ok`, { method: 'POST', body: '{}',
+      headers: { apikey: Deno.env.get('SUPABASE_ANON_KEY') || '', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } })
+    return r.ok && (await r.json()) === true
+  } catch { return false }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return reply({ error: 'POST only' }, 405)
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
-  const { data: au } = await sb.auth.getUser(token)
+  const [{ data: au }, ok] = await Promise.all([sb.auth.getUser(token), through(token)])
   const user = au?.user?.id
-  if (!user) return reply({ error: 'Sign in first' }, 401)
+  if (!user || !ok) return reply({ error: 'Sign in first' }, 401)
   let b: any = {}
   try { b = await req.json() } catch { return reply({ error: 'Bad request' }, 400) }
   const act = String(b.action || '')
@@ -633,10 +646,10 @@ Deno.serve(async (req) => {
         if (act === 'flag') {
           const f = b.flag === 'flagged' ? '\\Flagged' : '\\Seen'
           if (b.on) await c.messageFlagsAdd(String(uid), [f], { uid: true }); else await c.messageFlagsRemove(String(uid), [f], { uid: true })
-        } else if (act === 'move') await c.messageMove(String(uid), str(b.to, 500), { uid: true })
+        } else if (act === 'move') must(await c.messageMove(String(uid), str(b.to, 500), { uid: true }))
         else {
           const to = str(b.trash, 500)
-          if (to && to !== path) await c.messageMove(String(uid), to, { uid: true }); else await c.messageDelete(String(uid), { uid: true })
+          if (to && to !== path) must(await c.messageMove(String(uid), to, { uid: true })); else must(await c.messageDelete(String(uid), { uid: true }))
         }
         return reply({ ok: true })
       } finally { await close(c) }
@@ -654,7 +667,7 @@ Deno.serve(async (req) => {
         let gone = 0
         for (let i = 0; i < uids.length && Date.now() - t0 < 35e3; i += 400) {
           const part = uids.slice(i, i + 400)
-          await c.messageDelete(part.join(','), { uid: true })
+          must(await c.messageDelete(part.join(','), { uid: true }))
           gone += part.length
         }
         return reply({ ok: true, gone, left: Math.max(0, uids.length - gone) })
@@ -674,10 +687,10 @@ Deno.serve(async (req) => {
           if (op === 'flag') {
             const f = b.flag === 'flagged' ? '\\Flagged' : '\\Seen'
             if (b.on) await c.messageFlagsAdd(set, [f], { uid: true }); else await c.messageFlagsRemove(set, [f], { uid: true })
-          } else if (op === 'move') await c.messageMove(set, str(b.to, 500), { uid: true })
+          } else if (op === 'move') must(await c.messageMove(set, str(b.to, 500), { uid: true }))
           else if (op === 'delete') {
             const to = str(b.trash, 500)
-            if (to && to !== path) await c.messageMove(set, to, { uid: true }); else await c.messageDelete(set, { uid: true })
+            if (to && to !== path) must(await c.messageMove(set, to, { uid: true })); else must(await c.messageDelete(set, { uid: true }))
           }
         }
         return reply({ ok: true, n: uids.length })
