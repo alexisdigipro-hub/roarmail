@@ -2208,3 +2208,22 @@ html:root .read .card > .head .head-all .addr b { font-size: 14px !important; fo
   .avatar-row { flex-wrap: wrap; }
   .avatar-row > .grow { flex: 1 1 60%; }
 }
+
+/* "Waiting for you" (28 Dec 2026): a quiet card at the head of the Inbox, only when something waits */
+html:root .rows > .needs { display: grid; gap: 2px; margin: 0 0 10px; padding: 12px 8px 8px; border-radius: 20px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--edge); cursor: default; }
+.needs-t { padding: 0 8px 6px; font-size: 13px; font-weight: 600; }
+.need { display: flex; align-items: center; gap: 4px; border-radius: 12px; }
+.need:hover { background: var(--glass-2); } .need.on { background: var(--glass-2); }
+.need-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 8px; text-align: left; color: var(--text); }
+.need-go svg { flex: none; color: var(--accent-2); }
+.need-go .name-col { display: grid; min-width: 0; } .need-go b { font-size: 13.5px; font-weight: 500; } .need-go small { font-size: 12px; color: var(--muted); }
+.need > .tool { flex: none; opacity: 0; } .need:is(:hover, :focus-within) > .tool { opacity: 1; }
+
+/* narrow windows (28 Dec 2026): the folders leave their column and come over the list from their button in the rail */
+html:root .app.narrow > .folders { display: none; }
+html:root .app.narrow > .splitter[data-col='folders'] { display: none; }
+html:root .app.narrow.drawer > .folders { display: block; position: absolute; z-index: 60; top: var(--drawer-y, 8px); bottom: var(--drawer-b, 8px); left: var(--drawer-x, 88px); width: 280px; min-width: 0; background: #fbfbfd; box-shadow: inset 0 0 0 1px var(--edge), 0 24px 60px rgba(0, 0, 0, .3); animation: drawer-in .2s cubic-bezier(.2, .9, .3, 1) both; }
+html:root[data-mode='dark'] .app.narrow.drawer > .folders { background: #2a2e36; }
+.drawer-back { position: absolute; inset: 0; z-index: 59; }
+@keyframes drawer-in { from { opacity: 0; transform: translateX(-14px); } }
+@media (prefers-reduced-motion: reduce) { html:root .app.narrow.drawer > .folders { animation: none; } } html:is([data-still], [data-lite]) .app.narrow.drawer > .folders { animation: none; }

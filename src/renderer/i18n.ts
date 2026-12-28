@@ -118,7 +118,9 @@ const el = {
   ct_photo: 'Πάτα για να βάλεις φωτογραφία', ct_photoOff: 'Χωρίς φωτογραφία',
   st_auth: 'λάθος κωδικός, πάτα για να τον ξαναβάλεις', st_busy: 'ο server είναι απασχολημένος, ξαναδοκιμάζει μόνο του', st_certificate: 'πρόβλημα πιστοποιητικού του server', st_network: 'ο server δεν απαντά', st_host: 'δεν βρίσκω τον server',
   err_busy: 'Ο server δέχεται λίγες συνδέσεις μαζί. Το RoarMail ξαναδοκιμάζει μόνο του σε λίγο.',
-  offline: 'Χωρίς σύνδεση', connecting: 'Σύνδεση…', error: 'Σφάλμα', removeAccount: 'Αφαίρεση λογαριασμού', removeQ: 'Να αφαιρεθεί ο λογαριασμός από το RoarMail; Τα μηνύματα μένουν στον server.',
+  offline: 'Χωρίς σύνδεση', connecting: 'Σύνδεση…', error: 'Σφάλμα', removeAccount: 'Αφαίρεση λογαριασμού', removeQ: 'Να αφαιρεθεί ο λογαριασμός από το RoarMail; Τα μηνύματα μένουν στον server. Από αυτόν τον υπολογιστή σβήνονται και όσα είχες προγραμματίσει να σταλούν, και τα πρόχειρα που δεν πρόλαβαν να ανέβουν.',
+  ny_title: 'Σε περιμένουν', ny_asks: 'σου ζητάει κάτι', ny_invite: 'θέλει απάντηση', ny_silent: 'χωρίς απάντηση εδώ και {n} μέρες', ny_done: 'Βγάλ’ το από εδώ', ny_set: 'Κάρτα «Σε περιμένουν»', ny_hint: 'Πάνω από τα εισερχόμενα: προσκλήσεις χωρίς απάντηση, όποιος σου ζητάει κάτι, και ερωτήσεις σου που έμειναν αναπάντητες. Βγαίνει μέσα στον υπολογιστή σου, δεν στέλνεται τίποτα.',
+  all_recent: 'Είδα πρόσφατα', recent: 'Είδα πρόσφατα', nw_folders: 'Φάκελοι',
   updateReady: 'Νέα έκδοση έτοιμη', restart: 'Επανεκκίνηση', wrote: 'έγραψε', original: 'Αρχικό μήνυμα', today: 'Σήμερα', yesterday: 'Χθες',
   shortcuts: 'Συντομεύσεις: C νέο · R απάντηση · A σε όλους · F προώθηση · E αρχείο · # κάδος · M μετακίνηση · S αστέρι · U αδιάβαστο · Z αναίρεση · / αναζήτηση',
   // Settings: General, Accounts, Fonts & colours (Oct 2026, from Apple Mail's)
@@ -414,7 +416,9 @@ const en: typeof el = {
   ct_photo: 'Click to give them a photo', ct_photoOff: 'Remove the photo',
   st_auth: 'wrong password, click to enter it again', st_busy: 'the server is busy, trying again by itself', st_certificate: "the server's certificate has a problem", st_network: 'the server does not answer', st_host: 'server not found',
   err_busy: 'The server takes only a few connections at once. RoarMail tries again by itself in a moment.',
-  offline: 'Offline', connecting: 'Connecting…', error: 'Error', removeAccount: 'Remove account', removeQ: 'Remove this account from RoarMail? Your mail stays on the server.',
+  offline: 'Offline', connecting: 'Connecting…', error: 'Error', removeAccount: 'Remove account', removeQ: 'Remove this account from RoarMail? Your mail stays on the server. Mail you scheduled to go out later, and drafts that had not reached the server, are deleted from this computer.',
+  ny_title: 'Waiting for you', ny_asks: 'asks you something', ny_invite: 'needs an answer', ny_silent: 'no reply for {n} days', ny_done: 'Take it off this card', ny_set: '"Waiting for you" card', ny_hint: 'Over the Inbox: invitations you have not answered, people who ask you something, and questions of yours left without a reply. Worked out on your computer; nothing is sent.',
+  all_recent: 'Recently seen', recent: 'Recently seen', nw_folders: 'Folders',
   updateReady: 'New version ready', restart: 'Restart', wrote: 'wrote', original: 'Original message', today: 'Today', yesterday: 'Yesterday',
   shortcuts: 'Shortcuts: C new · R reply · A reply all · F forward · E archive · # trash · M move · S star · U unread · Z undo · / search',
   // Settings: General, Accounts, Fonts & colours (Oct 2026, from Apple Mail's)

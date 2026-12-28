@@ -4,7 +4,7 @@ import { GENERAL_DEFAULTS, LOOK_DEFAULTS, applyLook, rowVars, useLens } from './
 import { useReorder } from './reorder'
 import { useSwipeTabs } from './swipe'
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type WheelEvent } from 'react'
-import type { Account, Action, Folder, ListFilter, ListScope, ListSort, MessageFull, MessageRow, OutboxItem, PromoCount, RoarProject, Rule, Settings, SwipeAction } from '../shared/api'
+import type { Account, Action, Folder, ListFilter, ListScope, ListSort, MessageFull, MessageRow, OutboxItem, PromoCount, RoarProject, Rule, Settings, SwipeAction, NeedItem } from '../shared/api'
 import { syncLanguage, t, when, type Key } from './i18n'
 import { ICON_NAMES, Icon, folderIcon, iconPng } from './components/Icon'
 import { Palette, type Go } from './components/Palette'
@@ -46,6 +46,8 @@ const ownKeys = (rows: MessageRow[]) => {
 // the filter buttons above the list, like Airmail's
 const FILTERS: [ListFilter, string, Key][] = [['unread', 'unread', 'fl_unread'], ['flagged', 'star', 'fl_flagged'], ['attachments', 'clip', 'fl_attachments'], ['threads', 'chat', 'fl_threads'], ['promos', 'funnel', 'fl_promos']]
 /** the Inbox itself (an account's, or all of them), where Promotions apart takes the promotions out (1 Nov 2026) */
+/** under this the folders step aside: rail, list and reader need the room */
+const NARROW = '(max-width: 1060px)'
 const inboxOf = (s: ListScope) => !s.folderId && !s.person && !s.project && (s.role || 'inbox') === 'inbox'
 // Airmail's sort menu
 const SORTS: [ListSort, Key][] = [['date', 'so_date'], ['sender', 'so_sender'], ['subject', 'so_subject'], ['unread', 'so_unread'], ['attachments', 'so_attachments'], ['account', 'so_account']]
@@ -378,7 +380,42 @@ export default function App() {
   // a folder's right-click menu asks here for a name or a colour
   const [folderAsk, setFolderAsk] = useState<{ kind: 'new' | 'sub' | 'rename' | 'custom'; folder: Folder } | null>(null)
   const chosen = list.filter((r) => selected.includes(keyOf(r)))
-  const current = chosen.length === 1 ? chosen[0] : null
+  // "Waiting for you" (28 Dec 2026): the card over the Inbox, and a mail opened from it that is not in the list (a sent one)
+  const [needs, setNeeds] = useState<NeedItem[]>([])
+  const [needRow, setNeedRow] = useState<MessageRow | null>(null)
+  const needsOn = prefs.needsCard && inboxOf(scope) && !scope.filter && !scope.day && !scope.oldest && (!scope.sort || scope.sort === 'date') && !results && !query
+  useEffect(() => {
+    if (!needsOn) { setNeeds([]); return }
+    let live = true
+    const h = setTimeout(() => api.needsYou?.(scope.accountId).then((x) => { if (live) setNeeds(x) }).catch(() => {}), 250)
+    return () => { live = false; clearTimeout(h) }
+  }, [needsOn, scope.accountId, rows])
+  useEffect(() => { setNeedRow(null) }, [scope, results])
+  useEffect(() => { if (selected.length) setNeedRow(null) }, [selected])
+  const openNeed = (n: NeedItem) => {
+    navWay.current = 'click'
+    if (list.some((r) => keyOf(r) === n.key)) { setNeedRow(null); setSelected([n.key]); setAnchor(n.key) }
+    else { setSelected([]); setNeedRow(n.row) }
+  }
+  const current = chosen.length === 1 ? chosen[0] : !chosen.length ? needRow : null
+  // Recently seen: what stayed open a moment, so going down the list with the arrows does not fill it. Its own list keeps
+  // its order while it is read
+  const currentKey = current ? keyOf(current) : ''
+  useEffect(() => {
+    if (!currentKey || scope.role === 'recent') return
+    const h = setTimeout(() => { api.sawMail?.(currentKey).catch(() => {}) }, 1200)
+    return () => clearTimeout(h)
+  }, [currentKey, scope.role])
+  // a narrow window (28 Dec 2026): the folders step aside by themselves and come over the list from their own button
+  const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches)
+  const [drawer, setDrawer] = useState(false)
+  useEffect(() => {
+    const m = matchMedia(NARROW), f = () => { setNarrow(m.matches); if (!m.matches) setDrawer(false) }
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [])
+  useEffect(() => { setDrawer(false) }, [scope.role, scope.folderId, scope.project])
+  useEscape(() => setDrawer(false), drawer)
   const index = current ? list.indexOf(current) : -1
   const folderRole = scope.folderId ? folders.find((f) => f.id === scope.folderId)?.role : scope.role
   const inDrafts = folderRole === 'drafts' && !results
@@ -409,6 +446,7 @@ export default function App() {
     const keys = targets.map(keyOf)
     if (action === 'archive' || action === 'trash' || action === 'move' || action === 'junk') {
       // the selection moves on to the next conversation, like Airmail
+      setNeedRow((n) => (n && keys.includes(keyOf(n)) ? null : n))
       const first = list.findIndex((r) => keys.includes(keyOf(r)))
       const rest = list.filter((r) => !keys.includes(keyOf(r)))
       const next = rest[Math.min(first, rest.length - 1)]
@@ -935,7 +973,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app ${intro ? 'intro' : ''}`} style={{ ['--w-folders' as any]: `${widths.folders}px`, ['--w-list' as any]: `${widths.list}px` }}>
+    <div className={`app ${intro ? 'intro' : ''} ${narrow ? 'narrow' : ''} ${drawer ? 'drawer' : ''}`} style={{ ['--w-folders' as any]: `${widths.folders}px`, ['--w-list' as any]: `${widths.list}px` }}>
       {/* the rail opens wide to show each account's name and address next to its picture (29 Oct 2026) */}
       <nav aria-label={t.accounts} className={`rail ${railSize}`}>
         <div className="drag" />
@@ -965,6 +1003,11 @@ export default function App() {
         {/* Add account lives in Settings > Accounts (Alex, 29 Oct: "take it out of here") */}
         <span className="grow" />
         <div className="rail-tools">
+          {narrow && <button className={`acc tool-btn ${drawer ? 'on-tool' : ''}`} title={t.nw_folders} aria-expanded={drawer} onClick={(e) => {
+            const rail = e.currentTarget.closest('.rail')!, app = rail.parentElement!, r = rail.getBoundingClientRect(), a = app.getBoundingClientRect()
+            app.style.setProperty('--drawer-x', `${r.right - a.left + 8}px`); app.style.setProperty('--drawer-y', `${r.top - a.top}px`); app.style.setProperty('--drawer-b', `${a.bottom - r.bottom}px`)
+            setDrawer((v) => !v)
+          }}><Icon name="folder" size={16} /></button>}
           {/* the rail's tools as round buttons, smaller (Alex, 3 Nov 2026: "not a menu, the buttons as before") */}
           <button className={`acc tool-btn ${busy ? 'spin' : ''}`} title={t.refresh} onClick={() => api.refresh()}><Icon name="refresh" size={16} /></button>
           <button className={`acc tool-btn ${contactsAt !== null ? 'on-tool' : ''}`} title={t.ct_title} onClick={() => setContactsAt('')}><Icon name="person" size={16} /></button>
@@ -974,6 +1017,7 @@ export default function App() {
           <button className={`acc tool-btn ${railSize !== 'normal' ? 'on-tool' : ''}`} title={`${t.railSize}: ${railSize === 'small' ? t.railSmall : railSize === 'wide' ? t.railWide : t.railNormal}`} onClick={toggleRail}><Icon name="sidebar" size={16} /></button>
         </div>
       </nav>
+      {drawer && <div className="drawer-back" onClick={() => setDrawer(false)} />}
       <div className="rail-gap"><div className="rail-grip" onPointerDown={railDrag} onDoubleClick={toggleRail} /></div>
 
       {scope.accountId === 'all' && (
@@ -1208,6 +1252,21 @@ export default function App() {
         {/* a new folder, account or filter brings its rows in again, one after another (RoarMe's stagger) */}
         <div className="rows" key={listKey} role="listbox" aria-multiselectable tabIndex={0} aria-label={title} aria-activedescendant={current ? `m-${keyOf(current)}` : undefined} onMouseDown={band.start} onPointerDown={seamDown} onPointerMove={seamHover}>
           {band.box && <div className="rbband" style={band.box} />}
+          {needsOn && needs.length > 0 && (
+            <div className="needs" role="group" aria-label={t.ny_title} onMouseDown={(e) => e.stopPropagation()}>
+              <b className="needs-t">{t.ny_title}</b>
+              {needs.map((n) => (
+                <div key={n.key} className={`need need-${n.kind} ${currentKey === n.key ? 'on' : ''}`}>
+                  <button className="need-go" onClick={() => openNeed(n)}>
+                    <Icon name={n.kind === 'invite' ? 'calendar' : n.kind === 'asks' ? 'reply' : 'clock'} size={15} />
+                    <span className="grow name-col"><b className="ellipsis">{n.kind === 'asks' ? n.row.fromName || n.row.fromEmail : n.row.subject || t.noSubject}</b>
+                      <small className="ellipsis">{n.kind === 'invite' ? `${short(n.at)} · ${t.ny_invite}` : n.kind === 'asks' ? `${t.ny_asks} · ${n.row.subject || t.noSubject}` : t.ny_silent.replace('{n}', String(Math.floor((Date.now() - n.at) / 864e5)))}</small></span>
+                  </button>
+                  <button className="tool small" title={t.ny_done} onClick={() => { setNeeds((x) => x.filter((y) => y.key !== n.key)); api.needsDone?.(n.key).catch(() => {}) }}><Icon name="close" size={13} /></button>
+                </div>
+              ))}
+            </div>
+          )}
           {list.map((r) => (
             <Row key={keyOf(r)} r={r} pic={accounts.find((a) => a.email.toLowerCase() === r.fromEmail)?.avatar || senderPic(r.fromEmail)} on={selected.includes(keyOf(r))}
               acc={scope.accountId === 'all' && prefs.accountColours ? accountOf(r.accountId) : undefined} prefs={prefs} multi={selected.length > 1} acts={rowActs} />

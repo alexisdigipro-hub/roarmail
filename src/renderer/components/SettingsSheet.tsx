@@ -227,6 +227,7 @@ function General({ s, set }: { s: Settings; set: Set }) {
       </Group>
       <Group title={t.sec_inboxes}>
         <Toggle label={t.g_unified} hint={t.g_unifiedHint} on={s.unifiedInbox} set={(v) => set('unifiedInbox', v)} />
+        <Toggle label={t.ny_set} hint={t.ny_hint} on={s.needsCard} set={(v) => set('needsCard', v)} />
         {/* Waiting for a reply: off until turned on (Alex, 19 Nov 2026); on, it also shows in All accounts' list */}
         <Toggle label={t.g_waiting} hint={t.g_waitingHint} on={s.waitingOn} set={(v) => {
           const shown = s.unifiedShown.split(',').filter((r) => r && r !== 'waiting')

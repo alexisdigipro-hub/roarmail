@@ -23,12 +23,13 @@ import { filtered, readQuery } from './query'
 import { almost } from '../shared/sendcheck'
 import { applyMarks, mark, marks, takeMarks, type MarkKind } from './marks'
 import { fieldLike, readSignature, type CardFields } from './contacts'
+import { asksSomething } from './needs'
 import { attendeeFor, buildReply, readInvite } from './ics'
 import { PERSONAL, baseDomain, blockNameKey, blockableDomain, blockableName, claimedBrand, emailDomain, shield } from './shield'
 import type {
   RoarProject, Account, AccountPatch, Action, Address, BlockItem, Contact, ContactFull, ContactPatch, Draft, MailFile, Folder, FolderRole, Invite, InviteAnswer, ListScope, MailEvent, MessageFull, MessageRow, OutboxItem,
   MailStats, PromoCount, Rule, ServerConfig, Settings, Signature, SnoozedItem, Template,
-} from '../shared/api'
+ NeedItem} from '../shared/api'
 
 function iconKey(email: string): string | null {
   const m = email.match(/^[^@\s]+@([a-z0-9.-]+\.[a-z]{2,})$/)
@@ -74,10 +75,12 @@ const SETTINGS: Settings = {
   accountColours: true, accountBadges: true, inboxCounter: 'unread', folderCounter: 'unread',
   privacyMode: false, searchConversations: false, exactSearch: false, onlineSearch: false, detectLinks: true,
   autoUpdate: true, darkRead: true, senderPictures: true, previewLines: 2, listSubject: true, glassAvatars: false, listAvatars: true, threadOrder: 'oldest',
-  unifiedShown: 'inbox,snoozed,waiting,flagged,drafts,sent,archive,all,spam,trash', unifiedOrder: '',
+  unifiedShown: 'inbox,snoozed,recent,waiting,flagged,drafts,sent,archive,all,spam,trash', unifiedOrder: '',
   accountOrder: '', promosApart: true, learnQuiet: true, junkDanger: true, shareBlocks: true,
-  syncSetup: true, aiProvider: 'roar', aiClaudeModel: '', aiOpenaiModel: '', waitingOn: false, aiConsent: false, aiConsentThread: false,
+  syncSetup: true, aiProvider: 'roar', aiClaudeModel: '', aiOpenaiModel: '', waitingOn: false, needsCard: true, aiConsent: false, aiConsentThread: false,
 }
+/** where an account's password goes: never changed by the sync */
+const SERVER_COLS = ['provider', 'auth', 'imap_host', 'imap_port', 'imap_tls', 'smtp_host', 'smtp_port', 'smtp_tls', 'username'] as const
 const ROLE_KEYS = ['drafts', 'sent', 'spam', 'trash', 'archive'] as const
 /** how far back Waiting for a reply looks */
 const WAITING_DAYS = 30
@@ -600,6 +603,10 @@ export class MailService {
         if ('secret' in a) row.secret = a.secret ? seal(String(a.secret)) : null
         if (here) {
           const { id: _i, created_at: _c, ...rest } = row
+          // from the Roar Account an account that is already here never gets another server or sign-in name: whoever held
+          // the Roar Account could point it at a server of their own, and the password kept here would go there
+          // (service, 28 Dec 2026). A change of server is made on each computer, or with a setup file opened by hand
+          if (!restartAll) for (const k of SERVER_COLS) delete (rest as Row)[k]
           const have = cols('accounts'), keys = Object.keys(rest).filter((k) => have.has(k))
           this.db.prepare(`update accounts set ${keys.map((k) => `${k} = ?`).join(', ')} where id = ?`).run(...keys.map((k) => (rest as Row)[k]), id)
         } else { put('accounts', row, 'insert'); fresh.push(id) }
@@ -690,7 +697,7 @@ export class MailService {
 
   /** the unified folders: each role across every switched-on account, with the counts added up */
   unifiedFolders(): Folder[] {
-    const roles: FolderRole[] = ['inbox', 'snoozed', 'waiting', 'flagged', 'drafts', 'sent', 'archive', 'all', 'spam', 'trash']
+    const roles: FolderRole[] = ['inbox', 'snoozed', 'recent', 'waiting', 'flagged', 'drafts', 'sent', 'archive', 'all', 'spam', 'trash']
     const rows = this.db.prepare(`select coalesce(f.special, f.role) as r, sum(f.unread) as unread, sum(f.total) as total, count(*) as n from folders f
       where coalesce(f.special, f.role) is not null and ${ON} group by r`).all() as Row[]
     // Waiting for a reply: a virtual list over Sent, its number is how many wait; only when turned on in Settings
@@ -698,6 +705,7 @@ export class MailService {
       const n = this.waitingCount()
       rows.push({ r: 'waiting', unread: n, total: n, n: 1 })
     }
+    rows.push({ r: 'recent', unread: 0, total: 0, n: 1 })
     return roles.flatMap((role) => {
       const r = rows.find((x) => x.r === role)
       return r || role === 'inbox' ? [{ id: `all:${role}`, accountId: 'all', path: role, name: role, role, unread: r?.unread || 0, total: r?.total || 0, depth: 0 }] : []
@@ -1734,6 +1742,10 @@ export class MailService {
     const promos = scope.filter === 'promos' ? 'and promo_n > 0' : apart ? 'and promo_n < n' : ''
     const where = scope.project && !who
       ? `${this.projectSql(scope.project)} ${scope.accountId === 'all' ? '' : 'and f.account_id = @account'}`
+      : (scope.role === 'recent' && !who && !scope.folderId)
+      // Recently seen: the ten conversations opened last, wherever they are now but Trash and Junk
+      ? `coalesce(m.thread_id, m.id) in (select key from seen_log order by at desc limit 10) and coalesce(f.role, '') not in ('trash', 'spam')
+         ${scope.accountId === 'all' ? '' : 'and f.account_id = @account'}`
       : (scope.role === 'waiting' && !who && !scope.folderId)
       ? `${this.waitingSql()} ${scope.accountId === 'all' ? '' : 'and f.account_id = @account'}`
       : who
@@ -1748,6 +1760,7 @@ export class MailService {
       : scope.sort === 'unread' ? `unread_n > 0 ${dir}, last_date desc`
       : scope.sort === 'attachments' ? `att_n > 0 ${dir}, last_date desc`
       : scope.sort === 'account' ? `m.account_id ${dir}, last_date desc`
+      : scope.role === 'recent' && !who && !scope.folderId && !scope.project ? `(select at from seen_log where key = coalesce(m.thread_id, m.id)) ${dir}`
       : `last_date ${dir}`
     // the columns a row shows, not m.*: bodies copied through the sort made this three times slower (measured on 25,000 messages)
     const rows = this.db.prepare(`select m.id, m.account_id, m.thread_id, m.from_name, m.from_email, m.subject, m.snippet, m.date, m.seen, m.flagged, m.answered,
@@ -1820,6 +1833,13 @@ export class MailService {
    * in full when it is read (by position, as attachment() opens them), and for older mail in the background.
    */
   private indexParsed(id: string, mail: ParsedMail) {
+    const account = (this.db.prepare('select account_id from messages where id = ?').get(id) as Row | undefined)?.account_id
+    const inv = account ? this.inviteOf(account, mail) : null
+    if (inv) {
+      this.db.prepare('insert or replace into invites (message_id, uid, starts, ends, asks) values (?,?,?,?,?)').run(id, inv.uid || '', inv.start, inv.end ?? null, inv.method === 'REQUEST' && !inv.answer ? 1 : 0)
+      // called off: the invitation asks nothing any more
+      if (inv.method === 'CANCEL' && inv.uid) this.db.prepare('update invites set asks = 0 where uid = ?').run(inv.uid)
+    }
     const files = mail.attachments.map((a, i) => ({ a, i })).filter(({ a }) => !(a.related || (a.contentDisposition === 'inline' && a.cid)) && !(isCalendar(a) && !a.filename))
     this.db.transaction(() => {
       this.db.prepare('delete from attachments where message_id = ?').run(id)
@@ -2493,6 +2513,53 @@ export class MailService {
         and lower(coalesce(r.from_email, '')) not in (${own}))`
   }
 
+  /** a conversation that stayed open a moment, on top of Recently seen; only the newest are kept */
+  sawMail(key: string) {
+    if (!key) return
+    this.db.prepare('insert into seen_log (key, at) values (?, ?) on conflict(key) do update set at = excluded.at').run(key, now())
+    this.db.prepare('delete from seen_log where key not in (select key from seen_log order by at desc limit 40)').run()
+  }
+
+  /**
+   * "Waiting for you" (Alex, 28 Dec 2026): at most three things, worked out here from the mail on this computer: an
+   * invitation still ahead with no answer, a mail of the last week from someone you know that asks you something and has no
+   * answer from you, and a question of yours that nobody answered for three days
+   */
+  needsYou(accountId = 'all'): NeedItem[] {
+    if (!this.settings().needsCard) return []
+    const acc = accountId === 'all' ? '' : 'and m.account_id = @account'
+    const own = [...this.ownAddresses()].map((e) => `'${e.replace(/'/g, "''")}'`).join(',') || "''"
+    const free = `and m.pending_op is null and coalesce(m.thread_id, m.id) not in (select key from needs_done where at >= m.date) and ${ON} ${acc}`
+    const from = 'from messages m join message_folders mf on mf.message_id = m.id join folders f on f.id = mf.folder_id'
+    const p = { account: accountId, now: now(), week: now() - 7 * 864e5, two: now() - 14 * 864e5, three: now() - 3 * 864e5, since: now() - 14 * 864e5 }
+    const out: NeedItem[] = [], seen = new Set<string>()
+    const add = (kind: NeedItem['kind'], rows: Row[], at: (r: Row) => number, ok: (r: Row) => boolean, most: number) => {
+      let n = 0
+      for (const r of rows) {
+        const key = String(r.thread_id || r.id)
+        if (n >= most || seen.has(key) || !ok(r)) continue
+        seen.add(key); n++
+        out.push({ kind, key, row: toRow(r), at: at(r) })
+      }
+    }
+    add('invite', this.db.prepare(`select m.*, i.starts ${from} join invites i on i.message_id = m.id
+      where f.role = 'inbox' and i.asks = 1 and i.starts > @now and not exists (select 1 from invite_answers a where a.uid = i.uid) ${free} order by i.starts limit 10`).all(p) as Row[],
+    (r) => r.starts, () => true, 2)
+    add('asks', this.db.prepare(`select m.* ${from} join contacts c on c.email = lower(m.from_email)
+      where f.role = 'inbox' and m.date > @week and m.answered = 0 and m.list_unsubscribe is null and (c.vip = 1 or c.use_count > 0) and c.blocked = 0
+        and lower(m.from_email) not in (${own})
+        and not exists (select 1 from messages r where r.thread_id = m.thread_id and r.date > m.date) ${free} order by m.date desc limit 60`).all(p) as Row[],
+    (r) => r.date, (r) => asksSomething(r.body_text ?? r.snippet ?? ''), 3)
+    add('silent', this.db.prepare(`select m.* ${from} where ${this.waitingSql()} and m.date < @three ${free} order by m.date desc limit 40`).all(p) as Row[],
+      (r) => r.date, (r) => asksSomething(r.body_text ?? r.snippet ?? ''), 1)
+    return out.slice(0, 3)
+  }
+
+  /** off the card until something new comes in that conversation */
+  needsDone(key: string) {
+    if (key) this.db.prepare('insert into needs_done (key, at) values (?, ?) on conflict(key) do update set at = excluded.at').run(key, now())
+  }
+
   /** Not waiting: off the list for good */
   notWaiting(ids: string[]) {
     const ins = this.db.prepare('insert or ignore into waiting_done (message_id, at) values (?, ?)')
@@ -2910,6 +2977,11 @@ export class MailService {
       // turn a delete that can be undone into one for good (service, 28 Dec 2026)
       if (p.targetId && !target) throw new Error('The folder this was going to is not there any more. Nothing was done; try again.')
       if (kind === 'archive' && !target) target = await this.ensureArchive(op.account_id)
+      // no Trash on this account: one is made, so Delete can always be taken back (service, 28 Dec 2026)
+      if (kind === 'trash' && !target) {
+        target = await this.ensureTrash(op.account_id)
+        if (!target) throw new Error('No Trash folder could be made on the mail server. Nothing was deleted.')
+      }
       let flagOk: unknown = true
       await this.run(op.account_id, async (c) => {
         const lock = await c.getMailboxLock(p.path)
@@ -2927,7 +2999,7 @@ export class MailService {
             // (the mail moved by another app), so a delete or move could look done while the mail stayed, and the next
             // sync brought it back (Alex, 1 Dec: "moves and deletes on the desktop"). Now: do it, look for the mail
             // again by its UIDs and by its Message-ID, do it again to what is still there, and fail out loud if it stays.
-            const del = kind === 'delete' || (kind === 'trash' && !target)
+            const del = kind === 'delete'
             if (!del && !target) throw new Error('No folder to move to.')
             // do it, then look whether the server still has them under those UIDs; once more if so, and say so out
             // loud if they stay. (0.40.4: no search by Message-ID any more: it asked the server once per mail, which
@@ -2998,6 +3070,19 @@ export class MailService {
       on conflict(account_id, path) do update set role = 'archive'`).run(id, accountId, p, 'Archive')
     this.emit({ type: 'folders', accountId })
     return this.folderByRole(accountId, 'archive')
+  }
+
+  private async ensureTrash(accountId: string): Promise<Row | undefined> {
+    const have = this.folderByRole(accountId, 'trash')
+    if (have) return have
+    const existing = this.db.prepare(`select * from folders where account_id = ? and role is null and special is null and lower(name) in ('trash', 'deleted items', 'deleted messages', 'bin', 'κάδος', 'διαγραμμένα')`).get(accountId) as Row
+    if (existing) { this.db.prepare(`update folders set role = 'trash' where id = ?`).run(existing.id); return this.folderByRole(accountId, 'trash') }
+    const created = await this.run(accountId, (c) => c.mailboxCreate(`${(c as any).namespace?.prefix || ''}Trash`)) as any
+    const p = created?.path || 'Trash'
+    this.db.prepare(`insert into folders (id, account_id, path, name, role) values (?,?,?,?, 'trash')
+      on conflict(account_id, path) do update set role = 'trash'`).run(uuid(), accountId, p, 'Trash')
+    this.emit({ type: 'folders', accountId })
+    return this.folderByRole(accountId, 'trash')
   }
 
   private async ensureDrafts(accountId: string): Promise<Row | undefined> {

@@ -3,6 +3,7 @@
 import { filtered, readQuery } from '../main/query'
 import { GENERAL_DEFAULTS, LOOK_DEFAULTS } from './look'
 import type {
+  NeedItem,
   Account, Action, Address, Draft, Folder, FolderRole, Invite, ListScope, MailApi, MailEvent, MessageFull, MessageRow, OutboxItem,
   Rule, Settings, Signature, SnoozedItem, Template,
 } from '../shared/api'
@@ -92,6 +93,8 @@ if (typeof location !== 'undefined') { const th = /[?&]theme=(\w+)/.exec(locatio
 const outbox: (OutboxItem & { draft: Draft })[] = []
 const snoozes: (SnoozedItem & { msgId: string; origin: string; timer?: ReturnType<typeof setTimeout> })[] = []
 const pending = new Map<string, { ids: string[]; from: Map<string, string>; timer: ReturnType<typeof setTimeout> }>()
+let saw: string[] = []
+const needsOff = new Set<string>()
 const listeners = new Set<(e: MailEvent) => void>()
 const emit = (e: MailEvent) => listeners.forEach((l) => l(e))
 const changed = (accountId = 'a1') => { emit({ type: 'messages', accountId }); emit({ type: 'folders', accountId }); emit({ type: 'messages', accountId: accountId === 'a1' ? 'a2' : 'a1' }) }
@@ -236,7 +239,7 @@ export function createDemo(): MailApi & { update: any } {
     senderIcons: async (emails) => Object.fromEntries(emails.map((e) => { const d = e.split('@')[1] || ''; return [e, /gmail|outlook|icloud|yahoo/.test(d) || !d ? null : `https://www.google.com/s2/favicons?domain=${d}&sz=128`] })),
     unifiedFolders: async () => {
       recount()
-      const order: FolderRole[] = ['inbox', 'snoozed', 'drafts', 'sent', 'archive', 'trash']
+      const order: FolderRole[] = ['inbox', 'snoozed', 'recent', 'drafts', 'sent', 'archive', 'trash']
       return order.map((role) => {
         const fs = folders.filter((f) => f.role === role)
         return { id: `all:${role}`, accountId: 'all', path: role, name: role, role, unread: fs.reduce((n, f) => n + f.unread, 0), total: fs.reduce((n, f) => n + f.total, 0), depth: 0 }
@@ -250,7 +253,15 @@ export function createDemo(): MailApi & { update: any } {
     removeAccount: async () => {},
     accounts: async () => (await api.allAccounts()).filter((a) => a.enabled),
     folders: async (accountId) => { recount(); return folders.filter((f) => f.accountId === accountId).map((f) => ({ ...f })) },
-    messages: async (scope) => list(scope),
+    messages: async (scope) => (scope.role === 'recent' ? saw.map((k) => list({ accountId: 'all', role: 'inbox' }).find((r) => (r.threadId || r.id) === k)).filter((r): r is MessageRow => !!r).slice(0, 10) : list(scope)),
+    sawMail: async (key) => { saw = [key, ...saw.filter((k) => k !== key)] },
+    needsYou: async (accountId) => {
+      const box = list({ accountId, role: 'inbox' }), of = (re: RegExp) => box.find((r) => re.test(r.subject))
+      const a = of(/Invitation/), b = of(/Γύρισμα|Shoot/i), c = of(/Τιμολόγιο|Invoice/i)
+      return [a && { kind: 'invite' as const, key: a.threadId || a.id, row: a, at: Date.now() + 2 * 864e5 }, b && { kind: 'asks' as const, key: b.threadId || b.id, row: b, at: b.date },
+        c && { kind: 'silent' as const, key: c.threadId || c.id, row: c, at: Date.now() - 4 * 864e5 }].filter((x): x is NeedItem => !!x && !needsOff.has(x.key))
+    },
+    needsDone: async (key) => { needsOff.add(key) },
     thread: async (key) => msgs.filter((m) => (m.threadId === key || m.id === key) && !pendingHas(m.id)).sort((a, b) => a.date - b.date).map((m) => row(m)),
     message: async (id) => { const m = msgs.find((x) => x.id === id); if (!m) throw new Error('not found'); if (!m.seen) { m.seen = true; recount(); setTimeout(() => changed(m.accountId), 0) } return full(m) },
     search: async (q, accountId) => {
