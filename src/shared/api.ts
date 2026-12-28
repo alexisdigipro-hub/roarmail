@@ -3,7 +3,7 @@
 // so the screens never change.
 
 export type Tls = 'tls' | 'starttls' | 'none'
-export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'trash' | 'spam' | 'archive' | 'all' | 'flagged' | 'snoozed' | 'waiting'
+export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'trash' | 'spam' | 'archive' | 'all' | 'flagged' | 'snoozed' | 'waiting' | 'recent'
 
 export interface ServerConfig {
   email: string
@@ -94,6 +94,8 @@ export interface Rule {
 export interface Template { id: string; name: string; subject: string; html: string }
 
 /** a calendar invitation in a message (a text/calendar part or an .ics file), read by src/main/ics.ts */
+/** one line of the "Waiting for you" card: an invitation with no answer, a mail that asks you something, a question of yours with no reply */
+export interface NeedItem { kind: 'invite' | 'asks' | 'silent'; key: string; row: MessageRow; at: number }
 export interface Invite {
   method: 'REQUEST' | 'CANCEL' | 'REPLY' | 'PUBLISH' | string
   uid: string
@@ -359,6 +361,8 @@ export interface Settings {
   unifiedInbox: boolean
   /** Waiting for a reply in the side list (off until turned on, Alex 19 Nov 2026) */
   waitingOn: boolean
+  /** the card over the Inbox with what waits for you */
+  needsCard: boolean
   /** links open in the browser without bringing it to the front (Mac) */
   linksInBackground: boolean
   /** Mac: in the Dock and the menu bar, only the Dock, or only the menu bar */
@@ -613,6 +617,11 @@ export interface MailApi {
   blockedSenders(): Promise<string[]>
   /** Waiting for a reply (4 Nov 2026): take sent mail off that list */
   notWaiting?(ids: string[]): Promise<void>
+  /** the conversation stayed open a moment: it goes on top of Recently seen */
+  sawMail?(key: string): Promise<void>
+  /** the few things that wait for you, over the Inbox (Settings > Reading turns it off) */
+  needsYou?(accountId: string): Promise<NeedItem[]>
+  needsDone?(key: string): Promise<void>
   /** Block everyone at a domain (never gmail.com and the like); false when that domain cannot be blocked */
   blockDomain(domain: string, on: boolean): Promise<boolean>
   /** Settings > Privacy: every blocked address, name and domain */

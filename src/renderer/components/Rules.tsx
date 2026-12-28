@@ -59,7 +59,7 @@ export function RulesPage({ accounts, seed }: { accounts: Account[]; seed?: Rule
         {rules.map((r, i) => (
           <div key={r.id} className={`rule-tile ${r.enabled ? '' : 'off'}`}>
             <span className="switch" title={r.enabled ? t.on : t.off}>
-              <input type="checkbox" checked={r.enabled} onChange={async (e) => { await api.saveRule({ ...r, enabled: e.target.checked }); load() }} /><i />
+              <input type="checkbox" aria-label={r.name} checked={r.enabled} onChange={async (e) => { await api.saveRule({ ...r, enabled: e.target.checked }); load() }} /><i />
             </span>
             <button className="rule-text" onClick={() => setEditing(r)}>
               <b className="ellipsis">{r.name}</b>

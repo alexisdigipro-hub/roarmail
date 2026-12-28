@@ -118,7 +118,9 @@ const el = {
   ct_photo: 'Πάτα για να βάλεις φωτογραφία', ct_photoOff: 'Χωρίς φωτογραφία',
   st_auth: 'λάθος κωδικός, πάτα για να τον ξαναβάλεις', st_busy: 'ο server είναι απασχολημένος, ξαναδοκιμάζει μόνο του', st_certificate: 'πρόβλημα πιστοποιητικού του server', st_network: 'ο server δεν απαντά', st_host: 'δεν βρίσκω τον server',
   err_busy: 'Ο server δέχεται λίγες συνδέσεις μαζί. Το RoarMail ξαναδοκιμάζει μόνο του σε λίγο.',
-  offline: 'Χωρίς σύνδεση', connecting: 'Σύνδεση…', error: 'Σφάλμα', removeAccount: 'Αφαίρεση λογαριασμού', removeQ: 'Να αφαιρεθεί ο λογαριασμός από το RoarMail; Τα μηνύματα μένουν στον server.',
+  offline: 'Χωρίς σύνδεση', connecting: 'Σύνδεση…', error: 'Σφάλμα', removeAccount: 'Αφαίρεση λογαριασμού', removeQ: 'Να αφαιρεθεί ο λογαριασμός από το RoarMail; Τα μηνύματα μένουν στον server. Από αυτόν τον υπολογιστή σβήνονται και όσα είχες προγραμματίσει να σταλούν, και τα πρόχειρα που δεν πρόλαβαν να ανέβουν.',
+  ny_title: 'Σε περιμένουν', ny_asks: 'σου ζητάει κάτι', ny_invite: 'θέλει απάντηση', ny_silent: 'χωρίς απάντηση εδώ και {n} μέρες', ny_done: 'Βγάλ’ το από εδώ', ny_set: 'Κάρτα «Σε περιμένουν»', ny_hint: 'Πάνω από τα εισερχόμενα: προσκλήσεις χωρίς απάντηση, όποιος σου ζητάει κάτι, και ερωτήσεις σου που έμειναν αναπάντητες. Βγαίνει μέσα στον υπολογιστή σου, δεν στέλνεται τίποτα.',
+  all_recent: 'Είδα πρόσφατα', recent: 'Είδα πρόσφατα', nw_folders: 'Φάκελοι',
   updateReady: 'Νέα έκδοση έτοιμη', restart: 'Επανεκκίνηση', wrote: 'έγραψε', original: 'Αρχικό μήνυμα', today: 'Σήμερα', yesterday: 'Χθες',
   shortcuts: 'Συντομεύσεις: C νέο · R απάντηση · A σε όλους · F προώθηση · E αρχείο · # κάδος · M μετακίνηση · S αστέρι · U αδιάβαστο · Z αναίρεση · / αναζήτηση',
   // Settings: General, Accounts, Fonts & colours (Oct 2026, from Apple Mail's)
@@ -194,6 +196,7 @@ const el = {
   at_fastNote: 'FastTransfer: έως 1 GB, ο σύνδεσμος ισχύει 24 ώρες και για 1 λήψη, 3 αποστολές την ημέρα. Με λογαριασμό RoarMe έως 5 GB.',
   rm_too_big_fast: 'Το FastTransfer παίρνει έως 1 GB. Για μεγαλύτερα αρχεία συνδέσου στο RoarMe (έως 5 GB).', rm_fast_daily: 'Έκανες και τις 3 αποστολές FastTransfer για σήμερα. Συνδέσου στο RoarMe για περισσότερες.', at_rtHint: 'Ανεβαίνουν και ο σύνδεσμος μπαίνει κατευθείαν στο μήνυμα (για μεγάλα αρχεία)',
   emoji: 'Emoji', rt_button: 'RoarTransfer: ανέβασε αρχεία και βάλε τον σύνδεσμο στο μήνυμα', rt_needSignIn: 'Για το RoarTransfer συνδέσου στο RoarMe (Ρυθμίσεις > Λογαριασμοί > RoarMe).',
+  fwd_wait: 'Τα αρχεία αυτού του mail έρχονται ακόμα. Δοκίμασε σε λίγο.', fwd_lost: 'Τα αρχεία αυτού του mail δεν ήρθαν. Πρόσθεσέ τα με το συνδετήρα, ή πάτα ξανά Αποστολή για να φύγει χωρίς αυτά.',
   rt_wait: 'Περίμενε να τελειώσει το ανέβασμα στο RoarTransfer.', resizeWin: 'Σύρε για μέγεθος · διπλό κλικ για μεγάλο ή κανονικό',
   fl_threads: 'Μόνο συζητήσεις (με απαντήσεις)', fl_day: 'Μηνύματα μιας μέρας', fl_sort: 'Ταξινόμηση', fl_person: 'Όλα τα μηνύματα με', fl_personOff: 'Πίσω στη λίστα',
   fl_personHint: 'Διάλεξε ένα μήνυμα: δείχνει όλη την αλληλογραφία με τον αποστολέα του', fl_none: 'Καμία', fl_apply: 'Εφαρμογή',
@@ -413,7 +416,9 @@ const en: typeof el = {
   ct_photo: 'Click to give them a photo', ct_photoOff: 'Remove the photo',
   st_auth: 'wrong password, click to enter it again', st_busy: 'the server is busy, trying again by itself', st_certificate: "the server's certificate has a problem", st_network: 'the server does not answer', st_host: 'server not found',
   err_busy: 'The server takes only a few connections at once. RoarMail tries again by itself in a moment.',
-  offline: 'Offline', connecting: 'Connecting…', error: 'Error', removeAccount: 'Remove account', removeQ: 'Remove this account from RoarMail? Your mail stays on the server.',
+  offline: 'Offline', connecting: 'Connecting…', error: 'Error', removeAccount: 'Remove account', removeQ: 'Remove this account from RoarMail? Your mail stays on the server. Mail you scheduled to go out later, and drafts that had not reached the server, are deleted from this computer.',
+  ny_title: 'Waiting for you', ny_asks: 'asks you something', ny_invite: 'needs an answer', ny_silent: 'no reply for {n} days', ny_done: 'Take it off this card', ny_set: '"Waiting for you" card', ny_hint: 'Over the Inbox: invitations you have not answered, people who ask you something, and questions of yours left without a reply. Worked out on your computer; nothing is sent.',
+  all_recent: 'Recently seen', recent: 'Recently seen', nw_folders: 'Folders',
   updateReady: 'New version ready', restart: 'Restart', wrote: 'wrote', original: 'Original message', today: 'Today', yesterday: 'Yesterday',
   shortcuts: 'Shortcuts: C new · R reply · A reply all · F forward · E archive · # trash · M move · S star · U unread · Z undo · / search',
   // Settings: General, Accounts, Fonts & colours (Oct 2026, from Apple Mail's)
@@ -489,6 +494,7 @@ const en: typeof el = {
   at_fastNote: 'FastTransfer: up to 1 GB, the link works for 24 hours and 1 download, 3 sends a day. With a RoarMe account up to 5 GB.',
   rm_too_big_fast: 'FastTransfer takes up to 1 GB. For bigger files sign in to RoarMe (up to 5 GB).', rm_fast_daily: 'You used all 3 FastTransfers for today. Sign in to RoarMe for more.', at_rtHint: 'They are uploaded and the link goes straight into the message (for big files)',
   emoji: 'Emoji', rt_button: 'RoarTransfer: upload files and put the link in the message', rt_needSignIn: 'Sign in to RoarMe for RoarTransfer (Settings > Accounts > RoarMe).',
+  fwd_wait: 'The files of this mail are still coming. Try again in a moment.', fwd_lost: 'The files of this mail could not be brought. Attach them yourself, or press Send again to send without them.',
   rt_wait: 'Wait for the RoarTransfer upload to finish.', resizeWin: 'Drag to resize · double-click for big or usual',
   fl_threads: 'Conversations only (with replies)', fl_day: 'Mail from one day', fl_sort: 'Sort', fl_person: 'All mail with', fl_personOff: 'Back to the list',
   fl_personHint: 'Pick a message: shows all mail with its sender', fl_none: 'None', fl_apply: 'Apply',
@@ -605,6 +611,8 @@ export function syncLanguage(v: 'auto' | 'el' | 'en' | undefined): boolean {
   // the stored value changed; reload only when the words on screen would change
   return next !== lang
 }
+// said on the page too: Greek capitals drop their accent (ΕΣΥ, not ΕΣΎ), and a screen reader reads in the right language
+if (typeof document !== 'undefined') document.documentElement.lang = lang
 export const t = lang === 'el' ? el : en
 export type Key = keyof typeof el
 

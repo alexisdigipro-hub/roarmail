@@ -360,7 +360,8 @@ export class RoarMe {
       const b = await this.r2({ action: 'bundle', tokens: files.map((f) => f.token), title: opts.title || '', message: '', recipients: [], password: opts.password || '', notify: !!opts.notify })
       return { url: TRANSFER_PAGE + b.token, name, size, expires: b.expires, files, locked: !!opts.password }
     } catch (e) {
-      if (files.length === 1) return { url: TRANSFER_PAGE + files[0].token, name, size, expires: files[0].expires, files, locked: false }
+      // a password was asked for: a link without it is never given in its place (28 Dec 2026)
+      if (files.length === 1 && !opts.password) return { url: TRANSFER_PAGE + files[0].token, name, size, expires: files[0].expires, files, locked: false }
       throw e
     }
   }

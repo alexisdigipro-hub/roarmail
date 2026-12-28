@@ -1,7 +1,7 @@
 // The main process's side of the reader (reader.ts): asks, and answers itself when the reader cannot
 import { utilityProcess, type UtilityProcess } from 'electron'
 
-export const READS = ['listNow', 'search', 'promotionsNow', 'files', 'contactList', 'contactDomains'] as const
+export const READS = ['listNow', 'search', 'promotionsNow', 'files', 'contactList', 'contactDomains', 'needsYou'] as const
 export type Read = typeof READS[number]
 /** an answer slower than this means a reader that is stuck: it is let go and the main process answers */
 const WAIT = 8e3

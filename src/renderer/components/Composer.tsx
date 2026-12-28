@@ -69,7 +69,7 @@ function prefill(seed: ComposeSeed, accounts: Account[]) {
     const d = seed.draft
     return { accountId: d.accountId, to: d.to, cc: d.cc || '', bcc: d.bcc || '', subject: d.subject, // a draft can come from another program or be dropped into Drafts: no styles, forms or frames reach the window (service, 2 Dec 2026)
       body: tame(DOMPurify.sanitize(d.html.replace(/<style[\s\S]*?<\/style>/gi, ''), {
-        FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link', 'base'],
+        FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link', 'base', 'svg', 'math'],
         FORBID_ATTR: ['srcset', 'background'],
       }) as string), signed: true }
   }
@@ -84,7 +84,7 @@ function prefill(seed: ComposeSeed, accounts: Account[]) {
   // the quoted mail is cleaned like in the reader, and its web images are left out
   const quoted = m.html
     ? tame(DOMPurify.sanitize(m.html.replace(/<style[\s\S]*?<\/style>/gi, ''), {
-      FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link', 'base', 'img'],
+      FORBID_TAGS: ['script', 'style', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'meta', 'link', 'base', 'img', 'svg', 'math'],
       FORBID_ATTR: ['srcset', 'background'],
     }) as string)
     : esc(m.text || '').replace(/\n/g, '<br>')
@@ -198,11 +198,15 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
   // the font new mail is written in (Settings > Fonts > New messages, 3 Nov 2026): shown while writing, sent around the text
   const [mailFont, setMailFont] = useState('')
   useEffect(() => { window.roarmail.settings().then((x) => setMailFont(mailFontStack(x.composeFont || ''))).catch(() => {}) }, [])
+  // on their way or not brought: Send waits for them, and never leaves them out without a word (28 Dec 2026)
+  const fwd = useRef<'' | 'loading' | 'lost'>('')
   // a forward takes the mail's files with it (1 Dec 2026: it sent only the words, with no warning)
   useEffect(() => {
     const m = seed.source as any
     if (seed.kind !== 'forward' || !m?.id || !(m.attachments || []).some((a: any) => !a.inline)) return
-    window.roarmail.attachmentFiles(m.id).then((p) => { if (p.length) { setFiles((f) => [...f, ...p.filter((x) => !f.includes(x))]); dirty.current = true } }).catch(() => {})
+    fwd.current = 'loading'
+    window.roarmail.attachmentFiles(m.id).then((p) => { fwd.current = ''; if (p.length) { setFiles((f) => [...f, ...p.filter((x) => !f.includes(x))]); dirty.current = true } })
+      .catch(() => { fwd.current = 'lost'; setError(t.fwd_lost) })
   }, [])
   // the fonts of this computer in the Font menu, once read (reading them needs a click: "Your fonts…")
   const [localFonts, setLocalFonts] = useState<string[]>(knownLocalFonts)
@@ -505,6 +509,8 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
     if (sending.current) return
     if (!to.trim() && !cc.trim() && !bcc.trim()) { setError(t.noRecipient); return }
     if (rt.length) { setError(t.rt_wait); return }
+    if (fwd.current === 'loading') { setError(t.fwd_wait); return }
+    if (fwd.current === 'lost') { fwd.current = ''; setError(t.fwd_lost); return }
     setBusy(true); setError('')
     sending.current = true
     try {
@@ -621,7 +627,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
             {sigs.length > 0 && (
               <label className="sig-pick" title={t.signature}>
                 <span className="muted small">{t.signature}</span>
-                <select value={sigId} onChange={(e) => { setSigId(e.target.value); placeSignature(sigs, accountId, e.target.value); dirty.current = true }}>
+                <select aria-label={t.signature} value={sigId} onChange={(e) => { setSigId(e.target.value); placeSignature(sigs, accountId, e.target.value); dirty.current = true }}>
                   <option value="">{t.noSignature}</option>
                   {sigs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
@@ -635,18 +641,18 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
         {showBccRow && <Recipients label={t.bcc} field="bcc" value={bcc} onChange={setBcc} onMove={moveChip} />}
         {showReply && <div className="field"><span>{t.hf_replyTo}</span><input aria-label={t.hf_replyTo} value={replyTo} placeholder="name@example.com" onChange={(e) => { setReplyTo(e.target.value); dirty.current = true }} /></div>}
         <div className="field"><span>{t.subject}</span><input aria-label={t.subject} value={subject} onChange={(e) => setSubject(e.target.value)} />
-          {showPri && <select className={`priority ${priority}`} title={t.rm_priority} value={priority} onChange={(e) => { setPriority(e.target.value as Draft['priority']); dirty.current = true }}>
+          {showPri && <select aria-label={t.rm_priority} className={`priority ${priority}`} title={t.rm_priority} value={priority} onChange={(e) => { setPriority(e.target.value as Draft['priority']); dirty.current = true }}>
             <option value="normal">{t.pr_normal}</option><option value="high">! {t.pr_high}</option><option value="low">↓ {t.pr_low}</option>
           </select>}
         </div>
         {fmtBar && (
           <div className="fmt-bar" onMouseDown={(e) => { if ((e.target as HTMLElement).tagName === 'BUTTON' || (e.target as HTMLElement).closest('button')) e.preventDefault() }}>
-            <select title={t.fm_style} defaultValue="" onChange={(e) => { exec('formatBlock', e.target.value); e.target.value = '' }}>
+            <select aria-label={t.fm_style} title={t.fm_style} defaultValue="" onChange={(e) => { exec('formatBlock', e.target.value); e.target.value = '' }}>
               <option value="" disabled>{t.fm_style}</option>
               {BLOCKS.map(([k, label]) => <option key={k} value={k}>{t[label as keyof typeof t] as string}</option>)}
             </select>
             {/* fonts everyone has first, then this computer's (they arrive only where the reader has them too) */}
-            <select title={t.font} value={fontValue(shownFont, localFonts)} onChange={(e) => {
+            <select aria-label={t.font} title={t.font} value={fontValue(shownFont, localFonts)} onChange={(e) => {
               const v = e.target.value
               if (v === '__local') { readLocalFonts().then((f) => { setLocalFonts(f); if (!f.length) setError(t.f_noComputer) }).catch(() => setError(t.f_noComputer)); return }
               exec('fontName', v)
@@ -662,7 +668,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
                   <option value="__local">{t.fm_loadYours}</option>
                 </>}
             </select>
-            <select className="narrow" title={t.fm_size} defaultValue="" onChange={(e) => { setSize(e.target.value); e.target.value = '' }}>
+            <select aria-label={t.fm_size} className="narrow" title={t.fm_size} defaultValue="" onChange={(e) => { setSize(e.target.value); e.target.value = '' }}>
               <option value="" disabled>{t.fm_size}</option>
               {SIZES.map((px) => <option key={px} value={px}>{px}</option>)}
             </select>
@@ -776,7 +782,7 @@ export function Composer({ seed, accounts, onClose, onSent, windowed = false, pa
         <div className="composer-foot">
           <label className={`remind ${remindDays ? 'on' : ''}`} title={t.remind}>
             <Icon name="bell" size={16} />
-            <select value={remindDays} onChange={(e) => setRemindDays(Number(e.target.value))}>
+            <select aria-label={t.remind} value={remindDays} onChange={(e) => setRemindDays(Number(e.target.value))}>
               <option value={0}>{t.remindOff}</option>
               {[1, 2, 3, 7].map((d) => <option key={d} value={d}>{t.remind}: {d} {d === 1 ? t.day : t.days}</option>)}
             </select>

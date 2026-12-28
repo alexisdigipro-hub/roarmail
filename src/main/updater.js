@@ -104,16 +104,21 @@ async function check() {
       const total = Number(res.headers.get('content-length')) || 0
       const part = `${target}.part`
       const out = fs.createWriteStream(part)
+      // a disk with no room: the download stops with its reason, instead of an error nobody catches
+      let broke = null
+      out.on('error', (e) => { broke = e })
       const reader = res.body.getReader()
       let got = 0, last = 0
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
+        if (broke) throw broke
         got += value.length
-        if (!out.write(Buffer.from(value))) await new Promise((ok) => out.once('drain', ok))
+        if (!out.write(Buffer.from(value))) await new Promise((ok) => { out.once('drain', ok); out.once('error', ok) })
         const p = total ? Math.floor((got / total) * 100) : 0
         if (p !== last) { last = p; send({ progress: p }) }
       }
+      if (broke) throw broke
       await new Promise((ok, bad) => { out.end(); out.on('finish', ok); out.on('error', bad) })
       if (total && fs.statSync(part).size !== total) throw new Error('incomplete download')
       // the release's own list of SHA-256 sums (4 Nov 2026): a download that does not match it is thrown away, never installed

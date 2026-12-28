@@ -73,11 +73,11 @@ export function FilesSheet({ accounts, onClose, onPerson, onCard, onOpenMail }: 
         <div className="fi-head">
           <h2>{t.fi_title}</h2>
           <label className="fi-search"><Icon name="search" size={15} /><input id="fi-q" autoFocus value={q} placeholder={t.fi_search} onChange={(e) => setQ(e.target.value)} /></label>
-          <select id="fi-acc" className="fi-select" value={acc} onChange={(e) => setAcc(e.target.value)} title={t.accounts}>
+          <select aria-label={t.accounts} id="fi-acc" className="fi-select" value={acc} onChange={(e) => setAcc(e.target.value)} title={t.accounts}>
             <option value="all">{t.allAccounts}</option>
             {accounts.filter((a) => a.enabled).map((a) => <option key={a.id} value={a.id}>{a.description || a.email}</option>)}
           </select>
-          <select id="fi-sort" className="fi-select" value={sort} onChange={(e) => setSort(e.target.value as 'date' | 'size')} title={t.fl_sort}>
+          <select aria-label={t.fl_sort} id="fi-sort" className="fi-select" value={sort} onChange={(e) => setSort(e.target.value as 'date' | 'size')} title={t.fl_sort}>
             <option value="date">{t.fi_newest}</option><option value="size">{t.fi_biggest}</option>
           </select>
           <button className="tool" title={t.done} onClick={onClose}><Icon name="close" /></button>

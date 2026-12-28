@@ -7,6 +7,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypt
 import os from 'os'
 import path from 'path'
 import { openStore } from './store'
+import { hasSafety, restoreSafety, saveSafety, setAside } from './safety'
 import { Reader } from './readClient'
 import { MailService, setMailProbe } from './mail'
 import { autodetect } from './autodetect'
@@ -231,6 +232,8 @@ function keepBounds(w: BrowserWindow) {
  */
 let rescueTries = 0
 let rescuing = false
+/** the mail engine could not open its database: only then does the rescue page offer Repair */
+let broken = false
 const SCREENS = () => path.join(__dirname, 'renderer', 'index.html')
 function watchScreens(w: BrowserWindow) {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -276,13 +279,18 @@ ipcMain.on('mail:rescue', async (_e, what: string) => {
     win.loadFile(SCREENS()).catch(() => {})
   } else if (what === 'download') shell.openExternal('https://themadlions.com/lab/roarmail/').catch(() => {})
   else if (what === 'quit') { quitting = true; app.quit() }
+  // the database could not be opened: it is set aside, and RoarMail starts again with the safety copy in a new one
+  else if (what === 'repair' && broken) {
+    try { setAside(app.getPath('userData')) } catch (e) { console.error('repair', e); return }
+    quitting = true; app.relaunch(); app.exit(0)
+  }
 })
 function rescueHtml(why: string) {
   const el = app.getLocale().toLowerCase().startsWith('el')
   const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const T = el
-    ? { title: 'Το RoarMail δεν άνοιξε σωστά', body: 'Ψάχνουμε τώρα νεότερη έκδοση. Μόλις κατέβει, το RoarMail ξεκινά ξανά μόνο του. Τα mail και οι λογαριασμοί σου είναι ασφαλή σε αυτόν τον υπολογιστή.', retry: 'Δοκίμασε ξανά', download: 'Κατέβασε την τελευταία έκδοση', checking: 'Ψάχνω νεότερη έκδοση…', downloading: 'Κατεβάζω το RoarMail', ready: 'Έτοιμο. Το RoarMail ξεκινά ξανά…', none: 'Δεν υπάρχει ακόμα νεότερη έκδοση. Πάτα Κατέβασε για να το εγκαταστήσεις ξανά.', error: 'Δεν βρέθηκε ενημέρωση. Πάτα Κατέβασε.' }
-    : { title: 'RoarMail did not open properly', body: 'Looking for a newer version now. As soon as it is downloaded, RoarMail starts again by itself. Your mail and accounts are safe on this computer.', retry: 'Try again', download: 'Download the latest version', checking: 'Looking for a newer version…', downloading: 'Downloading RoarMail', ready: 'Ready. RoarMail is starting again…', none: 'No newer version yet. Press Download to install it again.', error: 'No update found. Press Download.' }
+    ? { title: 'Το RoarMail δεν άνοιξε σωστά', body: 'Ψάχνουμε τώρα νεότερη έκδοση. Μόλις κατέβει, το RoarMail ξεκινά ξανά μόνο του. Τα mail και οι λογαριασμοί σου είναι ασφαλή σε αυτόν τον υπολογιστή.', retry: 'Δοκίμασε ξανά', download: 'Κατέβασε την τελευταία έκδοση', checking: 'Ψάχνω νεότερη έκδοση…', downloading: 'Κατεβάζω το RoarMail', ready: 'Έτοιμο. Το RoarMail ξεκινά ξανά…', none: 'Δεν υπάρχει ακόμα νεότερη έκδοση. Πάτα Κατέβασε για να το εγκαταστήσεις ξανά.', error: 'Δεν βρέθηκε ενημέρωση. Πάτα Κατέβασε.', repair: 'Επιδιόρθωση', broken: hasSafety(app.getPath('userData')) ? 'Το αρχείο με τα mail σου χάλασε. Η Επιδιόρθωση φτιάχνει καινούριο: λογαριασμοί, ρυθμίσεις και πρόχειρα μένουν, και τα mail κατεβαίνουν ξανά από τον server.' : 'Το αρχείο με τα mail σου χάλασε. Η Επιδιόρθωση φτιάχνει καινούριο: θα προσθέσεις ξανά τους λογαριασμούς σου και τα mail κατεβαίνουν από τον server.' }
+    : { title: 'RoarMail did not open properly', body: 'Looking for a newer version now. As soon as it is downloaded, RoarMail starts again by itself. Your mail and accounts are safe on this computer.', retry: 'Try again', download: 'Download the latest version', checking: 'Looking for a newer version…', downloading: 'Downloading RoarMail', ready: 'Ready. RoarMail is starting again…', none: 'No newer version yet. Press Download to install it again.', error: 'No update found. Press Download.', repair: 'Repair', broken: hasSafety(app.getPath('userData')) ? 'The file your mail is kept in is damaged. Repair makes a new one: your accounts, settings and drafts stay, and the mail is fetched again from the server.' : 'The file your mail is kept in is damaged. Repair makes a new one: you add your accounts again and the mail is fetched from the server.' }
   const dark = nativeTheme.shouldUseDarkColors
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title>RoarMail</title><style>
@@ -296,12 +304,13 @@ button{font:inherit;font-size:14px;border:0;border-radius:999px;padding:9px 18px
 button.main{background:#d40000;color:#fff;box-shadow:0 0 18px rgba(212,0,0,.35)}button:hover{filter:brightness(1.1)}
 small{display:block;margin-top:18px;font-size:11px;opacity:.45}
 </style></head><body><main><div class="card">
-<div class="mark"><b>ROAR</b><i>MAIL</i></div><h1>${T.title}</h1><p>${T.body}</p><div id="st">${T.checking}</div>
-<div class="row"><button class="main" id="dl">${T.download}</button><button id="again">${T.retry}</button></div>
+<div class="mark"><b>ROAR</b><i>MAIL</i></div><h1>${T.title}</h1><p>${broken ? T.broken : T.body}</p><div id="st">${T.checking}</div>
+<div class="row">${broken ? `<button class="main" id="fix">${T.repair}</button>` : ''}<button class="${broken ? '' : 'main'}" id="dl">${T.download}</button><button id="again">${T.retry}</button></div>
 <small>${esc(why)} · ${esc(app.getVersion())}</small></div></main>
 <script>
 const T = ${JSON.stringify(T)}, r = window.roarmail, st = document.getElementById('st')
 document.getElementById('dl').onclick = () => r && r.rescue ? r.rescue('download') : window.open('https://themadlions.com/lab/roarmail/')
+const fix = document.getElementById('fix'); if (fix) fix.onclick = () => { fix.disabled = true; r && r.rescue && r.rescue('repair') }
 document.getElementById('again').onclick = () => r && r.rescue && r.rescue('retry')
 const show = (s) => {
   if (!s) return
@@ -420,10 +429,10 @@ if (process.defaultApp) { if (process.argv.length >= 2) app.setAsDefaultProtocol
 else app.setAsDefaultProtocolClient('roarmail')
 app.on('activate', () => show())
 app.on('before-quit', () => { quitting = true })
-// what was written to the temp folder to open, print or forward goes when RoarMail quits (service, 2 Dec 2026)
+// what was written to the temp folder to open or print goes when RoarMail quits (service, 2 Dec 2026)
 app.on('will-quit', () => {
   try {
-    for (const f of fs.readdirSync(os.tmpdir())) if (/^roarmail-(fwd-|print-)?[A-Za-z0-9]{6}$/.test(f)) { try { fs.rmSync(path.join(os.tmpdir(), f), { recursive: true, force: true }) } catch { /* in use */ } }
+    for (const f of fs.readdirSync(os.tmpdir())) if (/^roarmail-(print-)?[A-Za-z0-9]{6}$/.test(f)) { try { fs.rmSync(path.join(os.tmpdir(), f), { recursive: true, force: true }) } catch { /* in use */ } }
   } catch { /* no temp folder */ }
 })
 
@@ -441,6 +450,12 @@ app.whenReady().then(() => {
   const startLink = process.argv.find(isLink)
   if (startLink) pendingLink = startLink
   const db = openStore()
+  // after Repair: accounts, settings and drafts from the safety copy into the new database (safety.ts); then the copy is
+  // kept up to date, a moment after mail is scheduled or saved, every quarter of an hour, and at quit
+  try { restoreSafety(db, app.getPath('userData')) } catch (e) { console.error('safety copy', e) }
+  const keepSafe = () => { try { saveSafety(db, app.getPath('userData')) } catch { /* next time */ } }
+  setInterval(keepSafe, 15 * 60e3); setTimeout(keepSafe, 60e3)
+  app.on('will-quit', keepSafe)
 
   // the email a roarmail:// link names: by RoarMail's own id on this computer, else by its Message-ID (another computer)
   openLink = (url: string) => {
@@ -916,6 +931,9 @@ app.whenReady().then(() => {
   handle('mail:notSpam', (_e, email, name) => mail.notSpam(String(email || ''), typeof name === 'string' ? name : undefined))
   handle('mail:blockSender', (_e, email, blocked, name) => mail.blockSender(String(email || ''), !!blocked, typeof name === 'string' ? name : undefined))
   handle('mail:blockedSenders', () => mail.blockedSenders())
+  handle('mail:sawMail', (_e, key) => mail.sawMail(String(key || '')))
+  handle('mail:needsYou', (_e, a) => reads.read('needsYou', [String(a || 'all')], () => mail.needsYou(String(a || 'all'))))
+  handle('mail:needsDone', (_e, key) => mail.needsDone(String(key || '')))
   handle('mail:notWaiting', (_e, ids) => mail.notWaiting(Array.isArray(ids) ? ids.map(String) : []))
   handle('mail:blockDomain', (_e, domain, on) => mail.blockDomain(String(domain || ''), !!on))
   handle('mail:blockList', () => mail.blockList())
@@ -997,6 +1015,8 @@ app.whenReady().then(() => {
   // (window closed or in the background and nobody at the computer for two minutes), then RoarMail opens again
   setInterval(() => {
     if (!mail.settings().autoUpdate || updater.getState().status !== 'ready') return
+    // never while a message is being written in a window of its own (28 Dec 2026)
+    if (composeWins.size) return
     const away = !win || !win.isVisible() || (!win.isFocused() && powerMonitor.getSystemIdleTime() >= 120)
     if (away) updater.restart(() => { quitting = true })
   }, 60e3)
@@ -1023,6 +1043,7 @@ app.whenReady().then(() => {
 }).catch((e) => {
   // the mail engine could not start (a damaged database, a missing file): the window says so and can update itself
   console.error('RoarMail start-up failed', e)
+  broken = /^SQLITE_(CORRUPT|NOTADB|IOERR)|malformed|not a database/i.test(`${e?.code || ''}`) || /malformed|not a database|disk image/i.test(`${e?.message || ''}`)
   try { if (!win) createWindow(); if (win) showRescue(win, `Start-up failed: ${String(e?.message || e).slice(0, 200)}`) } catch { /* nothing more to show */ }
 })
 

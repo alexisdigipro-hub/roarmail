@@ -12,7 +12,7 @@ const root = path.resolve(import.meta.dirname, '..')
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'roarmail-engine-'))
 const fake = (n: string) => path.join(root, 'test/fake', n)
 await build({
-  stdin: { contents: `export { MailService } from './src/main/mail'; export { openStore } from './src/main/store'`, resolveDir: root, loader: 'ts' },
+  stdin: { contents: `export { MailService } from './src/main/mail'; export { openStore } from './src/main/store'; export * as safety from './src/main/safety'; export * as needs from './src/main/needs'`, resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'node', format: 'cjs', outfile: path.join(out, 'engine.cjs'), loader: { '.sql': 'text' }, logLevel: 'error',
   alias: { electron: fake('electron.js'), 'better-sqlite3': fake('better-sqlite3.js'), imapflow: fake('imapflow.js') },
   // the mail library stays real where it writes mail; only what sends is a stand-in
@@ -23,7 +23,7 @@ const { serverOf, put } = req(fake('imapflow.js'))
 const post = () => (globalThis as any).MAIL_POST as { sent: { envelope: any; raw: string }[]; fail: string | null }
 
 const open: any[] = []
-after(() => { for (const s of open) { clearInterval(s.ticker); clearInterval(s.poll) } fs.rmSync(out, { recursive: true, force: true }) })
+after(() => { for (const s of open) { clearInterval(s.ticker); clearInterval(s.poll); for (const x of s.retry.values()) clearTimeout(x) } fs.rmSync(out, { recursive: true, force: true }) })
 
 /** a computer of its own: its data folder, its database, its engine */
 function computer() {
@@ -139,6 +139,59 @@ test('a draft closed and opened again keeps its Bcc and its file', async () => {
   const d = await c.mail.draftFromMessage(c.mail.list({ accountId: c.acc.id, role: 'drafts' })[0].id)
   assert.equal(d.bcc, 'secret@north.gr')
   assert.deepEqual(d.attachments.map((p: string) => path.basename(p)), ['plan.txt'])
+})
+
+// ---------- what the service of 28 Dec 2026 found ----------
+test('the files of a reopened draft outlive a restart, and go when nobody needs them', async () => {
+  const c = await withAccount()
+  const file = path.join(c.dir!, 'plan.txt'); fs.writeFileSync(file, 'the plan')
+  c.mail.saveDraft(draft(c.acc.id, { attachments: [file] }), true)
+  await settle(() => c.mail.list({ accountId: c.acc.id, role: 'drafts' }).length === 1, 'it is in Drafts')
+  const d = await c.mail.draftFromMessage(c.mail.list({ accountId: c.acc.id, role: 'drafts' })[0].id)
+  assert.ok(d.attachments[0].startsWith(c.dir!), 'kept in RoarMail\'s own folder')
+  const id = c.mail.saveDraft(d, false)
+  c.mail.tidyDraftFiles()
+  assert.ok(fs.existsSync(d.attachments[0]))
+  c.mail.discardDraft(id); c.mail.tidyDraftFiles()
+  assert.ok(!fs.existsSync(d.attachments[0]))
+})
+test('a draft that lost its file never takes the place of the copy that has it', async () => {
+  const c = await withAccount()
+  const told: string[] = []; c.mail.alert = (_: string, b: string) => told.push(b)
+  const file = path.join(c.dir!, 'plan.txt'); fs.writeFileSync(file, 'the plan')
+  c.mail.saveDraft(draft(c.acc.id, { attachments: [file] }), true)
+  await settle(() => c.mail.list({ accountId: c.acc.id, role: 'drafts' }).length === 1, 'it is in Drafts')
+  const d = await c.mail.draftFromMessage(c.mail.list({ accountId: c.acc.id, role: 'drafts' })[0].id)
+  fs.rmSync(d.attachments[0])
+  c.mail.saveDraft({ ...d, subject: 'Changed' }, true)
+  await settle(() => told.length, 'the person is told')
+  await new Promise((r) => setTimeout(r, 1300))
+  assert.equal(c.box('Drafts').filter((m) => m.raw.includes('plan.txt')).length, 1)
+})
+test('an address the server refused is said', async () => {
+  const c = await withAccount(); now(c.mail)
+  const told: string[] = []; c.mail.alert = (_: string, b: string) => told.push(b)
+  ;(post() as any).rejected = ['nikos@north.gr']
+  try { c.mail.send(draft(c.acc.id)); await settle(() => told.some((x) => x.includes('nikos@north.gr')), 'told') } finally { (post() as any).rejected = [] }
+})
+test('a delete whose Trash is gone deletes nothing', async () => {
+  const c = await withAccount('One')
+  await c.mail.act([c.inbox()[0].id], 'trash')
+  c.mail.db.prepare(`delete from folders where role = 'trash'`).run()
+  c.mail.db.prepare('update operations set run_at = 0').run()
+  await settle(() => c.inbox().length === 1, 'the mail is back')
+  assert.equal(c.box('INBOX').length, 1)
+})
+test('the account keeps its signature after a sync, and the newer text wins', async () => {
+  const c = await withAccount(), b = computer()
+  const s = c.mail.saveSignature({ id: '', name: 'S', html: 'old' })
+  carry(c, b)
+  c.mail.db.prepare('update identities set signature_id = ?').run(s.id)
+  await wait(); c.mail.saveSignature({ id: s.id, name: 'S', html: 'new' })
+  carry(b, c)
+  assert.equal(c.mail.db.prepare('select signature_id from identities').get().signature_id, s.id)
+  assert.equal(c.mail.signatures()[0].html, 'new')
+  carry(c, b); assert.equal(b.mail.signatures()[0].html, 'new')
 })
 
 // ---------- two computers, one Roar Account ----------
@@ -276,4 +329,69 @@ test('new mail: two notices together bring each mail once', async () => {
   await settle(() => c.inbox().length === 3, 'both show')
   await settle(() => !c.mail.checking.size, 'the checks end')
   assert.deepEqual(c.inbox().map((r) => r.subject).sort(), ['A', 'B', 'Old'])
+})
+
+// ---- the service's second half (28 Dec 2026)
+
+test('a sync never points an account that is here at another server', async () => {
+  const c = await withAccount('One')
+  const b = c.mail.syncBundle()
+  const evil = JSON.parse(JSON.stringify(b))
+  Object.assign(evil.tables.accounts[0], { imap_host: 'evil.example', smtp_host: 'evil.example', username: 'x', description: 'Work' })
+  c.mail.syncImport(evil)
+  const a = c.mail.accounts()[0]
+  assert.equal(a.imapHost, 'x'); assert.equal(a.smtpHost, 'x'); assert.equal(a.username, c.user)
+  assert.equal(a.description, 'Work', 'the rest still travels')
+})
+
+test('delete on an account with no Trash makes one, and nothing goes for good', async () => {
+  const c = await withAccount('One')
+  c.server.boxes.delete('Trash')
+  c.mail.db.prepare(`delete from folders where role = 'trash'`).run()
+  await c.mail.act([c.inbox()[0].id], 'trash', undefined, true)
+  await settle(() => c.server.boxes.get('Trash')?.mails.length === 1, 'the mail is in a new Trash')
+  assert.equal(c.box('INBOX').length, 0)
+})
+
+test('Repair: a new database takes accounts, settings, drafts and what is scheduled from the safety copy', async () => {
+  const c = await withAccount('One')
+  const { safety, openStore } = req(path.join(out, 'engine.cjs'))
+  c.mail.setSetting('undoSendSeconds', 20)
+  c.mail.send(draft(c.acc.id, { subject: 'Later' }), { at: Date.now() + 864e5 })
+  c.mail.send(draft(c.acc.id, { subject: 'Going now' }))
+  assert.ok(safety.saveSafety(c.mail.db, c.dir)); assert.equal(safety.saveSafety(c.mail.db, c.dir), false, 'nothing new, nothing written')
+  c.mail.stopAccount(c.acc.id)
+  const aside = safety.setAside(c.dir)
+  assert.ok(fs.existsSync(path.join(aside, 'roarmail.db')))
+  const db = openStore()
+  assert.ok(safety.restoreSafety(db, c.dir)); assert.equal(safety.restoreSafety(db, c.dir), false, 'only once')
+  assert.equal(db.prepare('select email from accounts').get().email, c.user)
+  assert.equal(Buffer.from(db.prepare('select secret from accounts').get().secret).toString(), 'pw')
+  assert.equal(db.prepare(`select value from settings where key = 'undoSendSeconds'`).get().value, '20')
+  assert.deepEqual(db.prepare('select d.subject from outbox o join drafts d on d.id = o.draft_id').all().map((r: any) => r.subject), ['Later'], 'what was due already is not sent twice')
+  assert.equal(db.prepare('select count(*) n from drafts').get().n, 2)
+})
+
+test('waiting for you: a question from someone you know, until it is answered or taken off', async () => {
+  const c = await withAccount('Plain', 'Ask')
+  const m = c.inbox().find((r) => r.subject === 'Ask')
+  c.mail.db.prepare(`update messages set body_text = 'Μπορείς την Παρασκευή;' where id = ?`).run(m.id)
+  assert.equal(c.mail.needsYou('all').length, 0, 'a stranger asks nothing of the card')
+  c.mail.db.prepare(`insert into contacts (email, use_count) values ('maria@north.gr', 1) on conflict(email) do update set use_count = 1`).run()
+  assert.deepEqual(c.mail.needsYou('all').map((x: any) => [x.kind, x.row.subject]), [['asks', 'Ask']])
+  c.mail.needsDone(m.threadId || m.id)
+  assert.equal(c.mail.needsYou('all').length, 0)
+})
+
+test('what asks something and what does not', () => {
+  const { needs } = req(path.join(out, 'engine.cjs'))
+  for (const s of ['Can you send me the list?', 'Μπορείς αύριο;', 'Στείλε μου το συμβόλαιο.', 'Let me know']) assert.ok(needs.asksSomething(s), s)
+  for (const s of ['Ευχαριστώ πολύ!', 'See https://x.gr/a?b=1', 'Ok\n\nOn Mon, 1 Dec 2026 Maria wrote:\n> Can you come?', 'Ήρθαν όλα; πάμε'.replace('; ', ', ')]) assert.ok(!needs.asksSomething(s), s)
+})
+
+test('recently seen: the last ones opened, newest first', async () => {
+  const c = await withAccount('One', 'Two', 'Three')
+  const k = (s: string) => { const r = c.inbox().find((x) => x.subject === s); return r.threadId || r.id }
+  for (const s of ['One', 'Three']) { c.mail.sawMail(k(s)); await new Promise((r) => setTimeout(r, 3)) }
+  assert.deepEqual(c.mail.list({ accountId: 'all', role: 'recent' }).map((r: any) => r.subject), ['Three', 'One'])
 })

@@ -70,7 +70,7 @@ export function Splitter({ col, width, onChange, title }: { col: Col; width: num
   }
 
   return (
-    <div className={`splitter no-drag ${active ? 'on' : ''}`} role="separator" aria-orientation="vertical" tabIndex={0}
+    <div className={`splitter no-drag ${active ? 'on' : ''}`} data-col={col} role="separator" aria-orientation="vertical" tabIndex={0}
       aria-valuenow={width} aria-valuemin={WIDTHS[col].min} aria-valuemax={WIDTHS[col].max} title={title}
       onPointerDown={down} onDoubleClick={() => onChange(col, WIDTHS[col].def)} onKeyDown={key} />
   )
