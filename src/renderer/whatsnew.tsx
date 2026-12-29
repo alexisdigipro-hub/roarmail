@@ -14,6 +14,15 @@ type Release = { id: string; date: string; sections: { where: Where; items: Item
 
 export const NEWS: Release[] = [
   {
+    id: '1.0.22',
+    date: '2026-12-29',
+    sections: [
+      { where: 'all', items: [
+        { en: 'The shared spam list counts people: signed in with your Roar Account, what you block counts once, on however many computers. It still sends only a fingerprint, never the address or your mail.', el: 'Η κοινή λίστα spam μετράει ανθρώπους: συνδεδεμένος με το Roar Account σου, ό,τι μπλοκάρεις μετράει μία φορά, σε όσους υπολογιστές κι αν έχεις. Στέλνεται πάντα μόνο ένα αποτύπωμα, ποτέ η διεύθυνση ή τα mail σου.' },
+      ] },
+    ],
+  },
+  {
     id: '1.0.21',
     date: '2026-12-28',
     sections: [
