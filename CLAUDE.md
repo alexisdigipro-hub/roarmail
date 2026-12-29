@@ -41,5 +41,5 @@ Simba: dark graphite glass, red #d40000, rounded cards with equal gaps on every 
 what is chosen or typed in (only the Tab ring), no shadow or glow on tool buttons, no hover hints on drag handles.
 
 ## Settled: do not bring back unless he asks
-The Mac App Store, a Vault window (the old mail is in the TML Hub), Tasks, size sliders in Settings (sizes are dragged),
+The Mac App Store, a Vault window (the old mail is in the TML Hub), Tasks, the sender's picture in a mail's head,
 Send to RoarMe among a mail's buttons.
