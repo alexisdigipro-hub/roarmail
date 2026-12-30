@@ -45,6 +45,37 @@ export async function putPoll(sb, k, p) {
 const print = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join('')
 const kb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round((n || 0) / 1e3))} KB`)
 const TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', mov: 'video/quicktime', zip: 'application/zip', txt: 'text/plain' }
+async function ofMessage(sb, id) {
+  const m = UUID.test(id) && (await sb.select('roar_messages', `select=id,kind,file&id=eq.${id}&deleted_at=is.null`))?.[0]
+  if (!m) throw new Error('That message is not there.')
+  const x = m.file || {}
+  if (!x.path || !['image', 'file', 'voice'].includes(m.kind) || x.roary || x.capsule) throw new Error('That message has no file that can be sent on.')
+  const name = x.name || (m.kind === 'voice' ? 'Voice message' : m.kind === 'image' ? 'Photo.jpg' : 'File')
+  if (x.bucket || x.store) throw new Error(`${name} ${BIG}`)
+  return { m, x, name }
+}
+async function ofMail(sb, box, f) {
+  if (!f?.uid) throw new Error('Each file is a mail\'s (mail) or a message\'s (message_id).')
+  const acc = await box.account(f.account)
+  const path = await box.path(acc, f.folder)
+  const m = await sb.fn('roarmail-cloud', { action: 'get', account: acc.account_id, path, uid: f.uid, seen: false })
+  const files = m.files || []
+  const want = line(f.name, 200).toLowerCase()
+  const hits = want ? files.filter((x) => line(x.name, 200).toLowerCase() === want) : files
+  if (hits.length !== 1) throw new Error(files.length ? `Say which file of this mail: ${files.map((x) => x.name).join(', ')}.` : 'This mail has no files.')
+  const hit = hits[0]
+  if (hit.size > MOST) throw new Error(`${hit.name} ${BIG}`)
+  return { acc, path, m, hit }
+}
+/** where a file is, for roarmail-draft to fetch it itself (a mail with files, a file opened) */
+export async function placeOf(sb, f, box = mailbox(sb)) {
+  if (f?.message_id) {
+    const { m, x, name } = await ofMessage(sb, f.message_id)
+    return { chat: x.path, name, type: x.type || (m.kind === 'image' ? 'image/jpeg' : ''), kind: m.kind }
+  }
+  const { acc, path, hit } = await ofMail(sb, box, f?.mail)
+  return { mail: { account: acc.account_id, path, uid: f.mail.uid, i: hit.i, name: hit.name }, name: hit.name, type: hit.mime }
+}
 /** the files asked for, found and weighed: what the person is shown, and what the ticket keeps to fetch each again */
 export async function filesFor(sb, list) {
   if (list.length > 10) throw new Error('Up to 10 files at once.')
@@ -53,25 +84,11 @@ export async function filesFor(sb, list) {
   for (const f of list) {
     const id = crypto.randomUUID()
     if (f?.message_id) {
-      const m = UUID.test(f.message_id) && (await sb.select('roar_messages', `select=id,kind,file&id=eq.${f.message_id}&deleted_at=is.null`))?.[0]
-      if (!m) throw new Error('That message is not there.')
-      const x = m.file || {}
-      if (!x.path || !['image', 'file', 'voice'].includes(m.kind) || x.roary || x.capsule) throw new Error('That message has no file that can be sent on.')
-      const name = x.name || (m.kind === 'voice' ? 'Voice message' : 'File')
-      if (x.bucket || x.store) throw new Error(`${name} ${BIG}`)
+      const { m, x, name } = await ofMessage(sb, f.message_id)
       out.push({ shown: { name, size: kb(x.size), from: 'a RoarMe message' }, keep: { id, name: name.slice(0, 120), msg: m.id } })
       continue
     }
-    if (!f?.mail?.uid) throw new Error('Each file is a mail\'s (mail) or a message\'s (message_id).')
-    const acc = await box.account(f.mail.account)
-    const path = await box.path(acc, f.mail.folder)
-    const m = await sb.fn('roarmail-cloud', { action: 'get', account: acc.account_id, path, uid: f.mail.uid, seen: false })
-    const files = m.files || []
-    const want = line(f.mail.name, 200).toLowerCase()
-    const hits = want ? files.filter((x) => line(x.name, 200).toLowerCase() === want) : files
-    if (hits.length !== 1) throw new Error(files.length ? `Say which file of this mail: ${files.map((x) => x.name).join(', ')}.` : 'This mail has no files.')
-    const hit = hits[0]
-    if (hit.size > MOST) throw new Error(`${hit.name} ${BIG}`)
+    const { acc, path, m, hit } = await ofMail(sb, box, f?.mail)
     const bytes = await sb.mailFile(acc.account_id, path, f.mail.uid, hit.i)
     if (!bytes.length || bytes.length > MOST) throw new Error(`${hit.name} ${bytes.length ? BIG : 'is empty.'}`)
     const ext = (/\.(\w+)$/.exec(hit.name) || [])[1]?.toLowerCase()

@@ -37,6 +37,14 @@ globalThis.fetch = async (u, o = {}) => {
     if (body.action === 'file') return new Response(mailBytes, { headers: { 'X-File-Name': 'x' } })
     if (body.action === 'bulk') return r({ ok: true })
   }
+  if (url.endsWith('/functions/v1/roarmail-draft')) {
+    if (body.action === 'draft') return r({ ok: true, path: 'Drafts', uid: 9, print: 'f'.repeat(64), subject: body.subject || 'Fwd: Friday', new_people: ['m@x.gr'], files: (body.files || []).map((f) => ({ name: f.name, size: 2500 })) })
+    if (body.action === 'send') return r({ ok: true, to: [{ address: 'm@x.gr' }], cc: [], bcc: [], subject: 'Re: Friday', files: [] })
+    if (body.action === 'later') return r({ ok: true, at: body.at })
+    if (body.action === 'waiting') return r({ waiting: [{ id: 'w1', subject: 'Later' }] })
+    if (body.action === 'cancel') return r({ ok: true, cancelled: body.id === 'w1', was_for: 'x' })
+    if (body.action === 'open') return r(body.file.chat ? { name: 'p.png', size: 9, pictures: [{ type: 'image/png', data: 'AAAA' }] } : { name: body.file.name, size: 9, text: 'Σύνολο 500 €' })
+  }
   if (url.includes('/storage/v1/object/')) {
     if (url.includes('/authenticated/')) return new Response(new Uint8Array(50))
     if (noStore) return r({ message: 'storage is away' }, 500)
@@ -166,13 +174,36 @@ env.SEND_FOR = 'someone-else, aaaaaaaa-0000-0000-0000-000000000001'
 assert.ok((await mcp('tools/list')).result.tools.some((t) => t.name === 'mail_send' && t.annotations.destructiveHint))
 const shown = (await mcp('tools/call', { name: 'mail_draft', arguments: { body: 'Yes.', reply_to: { uid: 7 } } })).result.structuredContent
 assert.ok(shown.send_ticket && !shown.sent && shown.warnings.length === 1)
-assert.ok(!calls.some((c) => c.body.action === 'sendDraft'), 'a draft alone sends nothing')
+assert.ok(!calls.some((c) => ['send', 'later', 'sendDraft'].includes(c.body.action)), 'a draft alone sends nothing')
 assert.equal((await mcp('tools/call', { name: 'mail_send', arguments: { send_ticket: 'made-up' } })).result.isError, true)
 assert.equal((await mcp('tools/call', { name: 'mail_send', arguments: { send_ticket: shown.send_ticket } })).result.structuredContent.sent, true)
-const sd = calls.filter((c) => c.body.action === 'sendDraft')
+const sd = calls.filter((c) => c.body.action === 'send')
 assert.equal(sd.length, 1)
 assert.deepEqual([sd[0].body.uid, sd[0].body.print, sd[0].body.replyOf.uid], [9, 'f'.repeat(64), 7])
+// files, a mail passed on, a set time; a file opened
+const T2 = async (name, args = {}) => (await mcp('tools/call', { name, arguments: args })).result
+const f8 = { uid: 8, name: 'terms.pdf' }
+const full = (await T2('mail_draft', { body: 'Δες', to: ['m@x.gr'], forward_of: { uid: 7 }, files: [{ mail: f8 }], at: '2099-01-01T09:00:00+02:00' })).structuredContent
+assert.equal(full.subject, 'Fwd: Friday'); assert.equal(full.files.length, 1); assert.equal(full.goes_at, '2099-01-01T07:00:00.000Z')
+const asked = calls.filter((c) => c.body.action === 'draft').pop().body
+assert.deepEqual(asked.forward, { account: 'a1', path: 'INBOX', uid: 7 }); assert.deepEqual([asked.files[0].mail.uid, asked.files[0].mail.i], [8, 1])
+const set = (await T2('mail_send', { send_ticket: full.send_ticket })).structuredContent
+assert.equal(set.sent, false); assert.equal(set.scheduled, true); assert.equal(calls.filter((c) => c.body.action === 'send').length, 1, 'a set time is not sent now')
+await T2('mail_send', { send_ticket: full.send_ticket })
+assert.equal(new Set(calls.filter((c) => c.body.action === 'later').map((c) => c.body.id)).size, 1, 'the same yes is the same mail')
+assert.match((await T2('mail_draft', { body: 'x', to: ['m@x.gr'], at: '2020-01-01T09:00:00Z' })).content[0].text, /future/)
+assert.match((await T2('mail_draft', { body: 'x', to: ['m@x.gr'], files: 'a.pdf' })).content[0].text, /list/)
+assert.match((await T2('mail_draft', { body: 'x', to: ['m@x.gr'], files: [{ mail: { uid: 7 } }] })).content[0].text, /no files/)
+assert.match((await T2('mail_draft', { body: 'x', reply_to: { uid: 7 }, forward_of: { uid: 7 } })).content[0].text, /not both/)
+assert.equal((await T2('mail_scheduled')).structuredContent.scheduled[0].id, 'w1')
+assert.equal((await T2('mail_scheduled_cancel', { id: 'w1' })).structuredContent.cancelled, true); assert.equal((await T2('mail_scheduled_cancel', { id: 'zz' })).isError, true)
+assert.match((await T2('file_open', { mail: f8 })).structuredContent.text, /500 €/)
+assert.match((await T2('file_open', { mail: { uid: 8 } })).content[0].text, /Say which file/)
+const pic = await T2('file_open', { message_id: '55555555-5555-5555-5555-555555555555' })
+assert.deepEqual(pic.content[1], { type: 'image', data: 'AAAA', mimeType: 'image/png' }); assert.ok(!/AAAA/.test(pic.content[0].text))
+assert.match((await T2('file_open', { message_id: '45555555-5555-5555-5555-555555555555' })).content[0].text, /chat_voice/)
 delete env.SEND_FOR
+assert.match((await T2('mail_draft', { body: 'x', to: ['m@x.gr'], files: [{ mail: f8 }] })).content[0].text, /not open/); assert.equal((await mcp('tools/call', { name: 'file_open', arguments: { mail: f8 } })).error.code, -32602)
 
 await mcp('tools/call', { name: 'mail_move', arguments: { uids: [7], to: 'junk' } })
 assert.equal(calls.filter((c) => c.body.action === 'bulk').pop().body.to, 'Junk')
