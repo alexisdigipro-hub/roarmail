@@ -59,8 +59,33 @@ export function as(env, access) {
       return json(r)
     },
     /** a file into a Storage bucket, as the signed-in person */
-    async upload(bucket, path, bytes, type) {
-      const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, { method: 'POST', headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${access}`, 'Content-Type': type, 'x-upsert': 'true', 'Cache-Control': '3600' }, body: bytes })
+    async upload(bucket, path, bytes, type, over = true) {
+      const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, { method: 'POST', headers: { apikey: env.SUPABASE_KEY, Authorization: `Bearer ${access}`, 'Content-Type': type, 'x-upsert': String(over), 'Cache-Control': '3600' }, body: bytes })
+      if (!r.ok) await fail(r)
+      return json(r)
+    },
+    /** a file of a chat, whole */
+    async file(path) {
+      const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/authenticated/roar-files/${path.split('/').map(encodeURIComponent).join('/')}`, { headers: { apikey: env.SUPABASE_KEY, Authorization: head.Authorization } })
+      if (!r.ok) await fail(r)
+      return r.arrayBuffer()
+    },
+    /** a file of a chat copied to another place there */
+    async copy(from, to) {
+      const r = await fetch(`${env.SUPABASE_URL}/storage/v1/object/copy`, { method: 'POST', headers: head, body: JSON.stringify({ bucketId: 'roar-files', sourceKey: from, destinationKey: to }) })
+      if (!r.ok) await fail(r)
+    },
+    /** a file of a mail: its bytes */
+    async mailFile(account, path, uid, i) {
+      const r = await fetch(`${env.SUPABASE_URL}/functions/v1/roarmail-cloud`, { method: 'POST', headers: head, body: JSON.stringify({ action: 'file', account, path, uid, i }) })
+      if (!r.ok) await fail(r)
+      if (!r.headers.get('X-File-Name')) throw new Error(String((await json(r)).error || 'RoarMe did not give the file.').slice(0, 300))
+      return new Uint8Array(await r.arrayBuffer())
+    },
+    /** a voice message in writing: RoarMe Pro's own worker (roarme-ai), counted in the person's month as in the app */
+    async voice(bytes, secs) {
+      if (!env.WORDS) throw new Error('Voice to text is not connected.')
+      const r = await env.WORDS.fetch(`https://roarme-ai/?do=voice&secs=${secs}`, { method: 'POST', headers: { Authorization: head.Authorization }, body: bytes })
       if (!r.ok) await fail(r)
       return json(r)
     },

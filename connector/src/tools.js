@@ -22,7 +22,7 @@ const people = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,;]/)).map
 })
 
 /** the person's mail accounts in RoarMe, with each one's folders found once per call */
-function mailbox(sb) {
+export function mailbox(sb) {
   let accounts = null
   const folders = new Map()
   const list = async () => {
