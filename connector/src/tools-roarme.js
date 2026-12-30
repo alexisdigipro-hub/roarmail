@@ -277,7 +277,8 @@ export const ROARME_TOOLS = [
       if (ctx.send && !a.in_box) {
         const text = plain(a.text)
         const poll = a.poll ? pollFor(a.poll) : null
-        const wants = Array.isArray(a.files) ? a.files : []
+        if (a.files != null && !Array.isArray(a.files)) throw new Error('files is a list. Nothing was prepared.')
+        const wants = a.files || []
         if (!text && !poll && !wants.length) throw new Error('Nothing to write.')
         if (poll && (text || wants.length)) throw new Error('A poll goes alone, without text or files.')
         const when = a.at ? whenFor(a.at, a.repeat) : null

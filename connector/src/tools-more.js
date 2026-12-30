@@ -116,7 +116,7 @@ export const MORE_TOOLS = [
       const title = plain(a.title).replace(/\s+/g, ' ')
       if (!title || title.length > 80) throw new Error('A group\'s name has 1 to 80 letters.')
       const w = await world(sb)
-      const people = await find(sb, w, Array.isArray(a.people) ? a.people : [])
+      const people = await find(sb, w, Array.isArray(a.people) ? a.people : String(a.people || '').split(','))
       if (!people.length) throw new Error('Say who goes in the group.')
       const ids = people.map((p) => p.id).sort()
       const what = { title, ids }
@@ -157,6 +157,7 @@ export const MORE_TOOLS = [
       if (!stage) throw new Error(`The stage is one of ${DEFAULT_STAGES.map((s) => s.name).join(', ')}.`)
       const brief = plain(a.brief)
       if (brief.length > 4000) throw new Error('The brief has up to 4,000 letters.')
+      if (a.tasks != null && !Array.isArray(a.tasks)) throw new Error('tasks is a list.')
       if (a.tasks?.length > 60) throw new Error('Up to 60 tasks at once.')
       const tasks = (a.tasks || []).map((t) => {
         const words = plain(t.task).slice(0, 200)
