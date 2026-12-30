@@ -8,6 +8,8 @@ import worker from '../src/index.js'
 const env = { CONNECTOR_KEY: 'test-key-123', SUPABASE_URL: 'https://sb.test', SUPABASE_KEY: 'pk' }
 const calls = []
 let mfa = false
+let locked = false, refuse = false, lose = false, waits = true
+const sentRows = []
 const A1 = `h.${Buffer.from(JSON.stringify({ sub: 'aaaaaaaa-0000-0000-0000-000000000001' })).toString('base64url')}.s`
 globalThis.fetch = async (u, o = {}) => {
   const url = String(u), body = o.body ? JSON.parse(o.body) : {}
@@ -30,15 +32,26 @@ globalThis.fetch = async (u, o = {}) => {
   }
   if (url.endsWith('/rest/v1/rpc/roar_my_rooms')) return r([
     { room_id: '11111111-1111-1111-1111-111111111111', kind: 'direct', title: null, members: ['aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002'], unread: 2, last_body: 'Friday?', last_user: 'bbbbbbbb-0000-0000-0000-000000000002', last_message_at: '2026-12-04T10:00:00Z' },
-    { room_id: '22222222-2222-2222-2222-222222222222', kind: 'group', title: 'Night Drive', project: true, members: ['aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002'], unread: 0, last_message_at: '2026-12-03T10:00:00Z' }])
+    { room_id: '22222222-2222-2222-2222-222222222222', kind: 'group', title: 'Night Drive', project: true, role: 'admin', members: ['aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002'], unread: 0, last_message_at: '2026-12-03T10:00:00Z' }])
   if (url.includes('/rest/v1/roar_people')) return r([{ id: 'bbbbbbbb-0000-0000-0000-000000000002', username: 'maria', display_name: 'Maria K' }])
   if (url.includes('/rest/v1/roar_contacts')) return r([])
   if (url.includes('/rest/v1/roar_msg_hides')) return r([{ message_id: 'm-hidden' }])
+  if (url.includes('/rest/v1/roar_topics')) return r([])
+  if (url.includes('/rest/v1/roar_e2e_sessions')) return r(locked ? [{ id: 's1' }] : [])
+  if (url.includes('/rest/v1/roar_members')) return r([{ cur_channel: 'post' }])
+  if (url.includes('/rest/v1/roar_messages') && o.method === 'POST') {
+    if (sentRows.some((m) => m.id === body.id)) return r({ message: 'duplicate key value violates unique constraint' }, 409)
+    if (refuse) return r({ message: 'You are sending too fast. Wait a moment.' }, 400)
+    sentRows.push({ ...body, created_at: '2026-12-30T10:00:00Z' })
+    if (lose) return r({ message: 'gateway' }, 502)
+    return r([sentRows.at(-1)], 201)
+  }
+  if (url.includes('/rest/v1/roar_messages') && url.includes('&id=eq.')) return r(sentRows.filter((m) => url.endsWith(m.id)))
   if (url.includes('/rest/v1/roar_messages')) return r([
     { id: 'm2', user_id: 'bbbbbbbb-0000-0000-0000-000000000002', body: 'Friday?', kind: 'text', created_at: '2026-12-04T10:00:00Z' },
     { id: 'm-hidden', user_id: 'bbbbbbbb-0000-0000-0000-000000000002', body: 'gone', kind: 'text', created_at: '2026-12-04T09:30:00Z' },
     { id: 'm1', user_id: 'aaaaaaaa-0000-0000-0000-000000000001', body: 'e2e1.abc.def', kind: 'text', created_at: '2026-12-04T09:00:00Z' }])
-  if (url.includes('/rest/v1/roar_drafts')) { if ((o.method || 'GET') === 'GET') return r([{ body: 'Earlier words' }]); return r([body]) }
+  if (url.includes('/rest/v1/roar_drafts')) { if (o.method === 'DELETE') { const had = waits; waits = false; return r(had ? [{ body: 'Earlier words' }] : []) } if ((o.method || 'GET') === 'GET') return r([{ body: 'Earlier words' }]); return r([body]) }
   if (url.includes('/rest/v1/roar_pro_projects')) {
     if (o.method === 'PATCH') return r([body])
     return r([{ room_id: '22222222-2222-2222-2222-222222222222', status: 'shoot', fields: [{ k: 'Artist / Client', v: 'Mira Vale' }, { k: 'Title', v: 'Night Drive' }], tasks: [{ id: 'tk1', t: 'Book the crane', s: 'todo' }], scouts: [{ name: 'Pier', st: 'confirmed' }], due: '2026-12-20' }])
@@ -170,6 +183,58 @@ const up = (await mcp('tools/call', { name: 'project_task_update', arguments: { 
 assert.equal(up.task.status, 'Done')
 assert.ok(calls.some((c) => c.url.endsWith('roar-hub')), 'the hub hears it')
 assert.ok(!calls.some((c) => c.url.includes('roar_messages') && c.body && c.body.body), 'no chat message is ever written')
+
+// a chat message: off for everyone but SEND_FOR, only the words shown, only where they were shown, once
+const tool = async (name, args) => (await mcp('tools/call', { name, arguments: args })).result
+assert.ok(!cd.send_ticket && !names.includes('chat_send') && !names.includes('chat_draft_clear'))
+assert.equal((await mcp('tools/call', { name: 'chat_send', arguments: { send_ticket: 'x', text: 'x' } })).error.code, -32602)
+assert.ok(!(await mcp('tools/list')).result.tools.find((t) => t.name === 'chat_draft').inputSchema.properties.in_box)
+env.SEND_FOR = 'aaaaaaaa-0000-0000-0000-000000000001'
+const sendTools = (await mcp('tools/list')).result.tools
+assert.ok(sendTools.find((t) => t.name === 'chat_send').annotations.destructiveHint)
+assert.ok(sendTools.find((t) => t.name === 'chat_draft').inputSchema.properties.in_box)
+const boxed = () => calls.filter((c) => c.url.includes('roar_drafts') && c.body.body).length
+const boxes = boxed()
+const words = 'Καλημέρα Μαρία!\n\nΤα λέμε Παρασκευή; 🎬'
+const msg = (await tool('chat_draft', { chat: 'Maria', text: `${words}\n` })).structuredContent
+assert.deepEqual([msg.sent, msg.to, msg.text], [false, 'Maria K (@maria)', words])
+assert.ok(msg.send_ticket && boxed() === boxes, 'with a ticket it is not in the writing box too')
+assert.equal(sentRows.length, 0, 'a draft alone sends nothing')
+for (const bad of [{ send_ticket: 'made-up', text: words }, { send_ticket: shown.send_ticket, text: words }, { send_ticket: msg.send_ticket, text: `${words}!` }, { send_ticket: msg.send_ticket }]) assert.equal((await tool('chat_send', bad)).isError, true)
+locked = true
+assert.match((await tool('chat_send', { send_ticket: msg.send_ticket, text: words })).content[0].text, /Encrypted Chat is on/)
+assert.equal((await tool('chat_draft', { chat: 'Maria', text: 'x' })).isError, true)
+locked = false
+refuse = true
+assert.match((await tool('chat_send', { send_ticket: msg.send_ticket, text: words })).content[0].text, /^Nothing was sent\. You are sending too fast/)
+refuse = false
+assert.equal(sentRows.length, 0)
+// two at the same moment, then once more: one message
+const both = await Promise.all([1, 2].map(() => tool('chat_send', { send_ticket: msg.send_ticket, text: words })))
+assert.ok(both.every((x) => x.structuredContent.sent))
+assert.match((await tool('chat_send', { send_ticket: msg.send_ticket, text: words })).structuredContent.note, /not sent again/)
+assert.equal(sentRows.length, 1)
+assert.deepEqual([sentRows[0].room_id, sentRows[0].user_id, sentRows[0].body, sentRows[0].channel], ['11111111-1111-1111-1111-111111111111', 'aaaaaaaa-0000-0000-0000-000000000001', words, undefined])
+// a project: the tab is settled and shown before the yes; an answer lost on the way back is not a failure
+const gm = (await tool('chat_draft', { chat: 'Night Drive', text: 'Στις 7.' })).structuredContent
+assert.deepEqual([gm.kind, gm.members, gm.tab], ['group', 2, 'Post Production'])
+assert.equal((await tool('chat_draft', { chat: 'Night Drive', text: 'x', tab: 'production' })).structuredContent.tab, 'Production')
+assert.equal((await tool('chat_draft', { chat: 'Night Drive', text: 'x', tab: 'catering' })).isError, true)
+lose = true
+assert.equal((await tool('chat_send', { send_ticket: gm.send_ticket, text: gm.text })).structuredContent.sent, true)
+assert.deepEqual([sentRows.length, sentRows[1].channel], [2, 'post'])
+lose = false
+// a shown message waits a day for its yes
+const late = (await tool('chat_draft', { chat: 'Maria', text: 'late' })).structuredContent
+const { seal } = await import('../src/crypto.js')
+const old = await seal(env.CONNECTOR_KEY, 'chat', { me: 'aaaaaaaa-0000-0000-0000-000000000001', room: '11111111-1111-1111-1111-111111111111', id: 'i', print: '', x: Math.floor(Date.now() / 1000) - 1 })
+assert.match((await tool('chat_send', { send_ticket: old, text: late.text })).content[0].text, /24 hours/)
+// for the person to send: the writing box, no ticket; and taken back while it still waits
+const own = (await tool('chat_draft', { chat: 'Maria', text: 'Mine', in_box: true })).structuredContent
+assert.ok(!own.send_ticket && boxed() === boxes + 1)
+assert.deepEqual([(await tool('chat_draft_clear', { chat: 'Maria' })).structuredContent.cleared, (await tool('chat_draft_clear', { chat: 'Maria' })).structuredContent.cleared], [true, false])
+assert.equal(sentRows.length, 2)
+delete env.SEND_FOR
 
 // refresh
 res = await tok({ grant_type: 'refresh_token', refresh_token: T.refresh_token, client_id })
