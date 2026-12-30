@@ -265,6 +265,9 @@ assert.match((await tool('chat_draft', { chat: 'Maria', files: [{ mail: { uid: 8
 const fd = (await tool('chat_draft', { chat: 'Maria', text: 'Τα χαρτιά', files: [{ mail: { uid: 8, name: 'Τιμολόγιο.png' } }, { mail: { uid: 8, name: 'terms.pdf' } }, { message_id: P1 }] })).structuredContent
 assert.deepEqual(fd.files.map((f) => f.name), ['Τιμολόγιο.png', 'terms.pdf', 'p.jpg'])
 assert.equal(stored.length, 0, 'nothing goes up before the yes')
+// a list written as text is still a list, and what is not one is never left out in silence
+assert.equal((await tool('chat_draft', { chat: 'Maria', text: 'x', files: JSON.stringify([{ message_id: P1 }]) })).structuredContent.files.length, 1)
+assert.equal((await tool('chat_draft', { chat: 'Maria', text: 'x', files: 'p.jpg' })).isError, true)
 const go = { send_ticket: fd.send_ticket, text: fd.text }
 mailBytes = Buffer.from('other')
 assert.match((await tool('chat_send', go)).content[0].text, /not the file that was shown/)
