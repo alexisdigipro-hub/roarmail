@@ -77,7 +77,8 @@ export function as(env, access) {
     },
     /** a file of a mail: its bytes */
     async mailFile(account, path, uid, i) {
-      const r = await fetch(`${env.SUPABASE_URL}/functions/v1/roarmail-cloud`, { method: 'POST', headers: head, body: JSON.stringify({ action: 'file', account, path, uid, i }) })
+      const kept = account === 'archive' // of the Mail Archive: uid is its id there
+      const r = await fetch(`${env.SUPABASE_URL}/functions/v1/${kept ? 'roarmail-draft' : 'roarmail-cloud'}`, { method: 'POST', headers: head, body: JSON.stringify(kept ? { action: 'file', file: { mail: { archive: uid, i } } } : { action: 'file', account, path, uid, i }) })
       if (!r.ok) await fail(r)
       if (!r.headers.get('X-File-Name')) throw new Error(String((await json(r)).error || 'RoarMe did not give the file.').slice(0, 300))
       return new Uint8Array(await r.arrayBuffer())

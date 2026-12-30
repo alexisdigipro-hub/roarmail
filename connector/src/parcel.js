@@ -55,11 +55,12 @@ async function ofMessage(sb, id) {
   return { m, x, name }
 }
 async function ofMail(sb, box, f) {
-  if (!f?.uid) throw new Error('Each file is a mail\'s (mail) or a message\'s (message_id).')
-  const acc = await box.account(f.account)
-  const path = await box.path(acc, f.folder)
-  const m = await sb.fn('roarmail-cloud', { action: 'get', account: acc.account_id, path, uid: f.uid, seen: false })
-  const files = m.files || []
+  if (!f?.uid && !f?.archive_id) throw new Error('Each file is a mail\'s (mail) or a message\'s (message_id).')
+  const kept = !!f.archive_id
+  const acc = kept ? { account_id: 'archive' } : await box.account(f.account)
+  const path = kept ? '' : await box.path(acc, f.folder)
+  const m = kept ? await sb.fn('roarmail-draft', { action: 'archived', id: f.archive_id }) : await sb.fn('roarmail-cloud', { action: 'get', account: acc.account_id, path, uid: f.uid, seen: false })
+  const files = (m.files || []).filter((x) => !kept || !x.inline || f.name)
   const want = line(f.name, 200).toLowerCase()
   const hits = want ? files.filter((x) => line(x.name, 200).toLowerCase() === want) : files
   if (hits.length !== 1) throw new Error(files.length ? `Say which file of this mail: ${files.map((x) => x.name).join(', ')}.` : 'This mail has no files.')
@@ -74,7 +75,7 @@ export async function placeOf(sb, f, box = mailbox(sb)) {
     return { chat: x.path, name, type: x.type || (m.kind === 'image' ? 'image/jpeg' : ''), kind: m.kind }
   }
   const { acc, path, hit } = await ofMail(sb, box, f?.mail)
-  return { mail: { account: acc.account_id, path, uid: f.mail.uid, i: hit.i, name: hit.name }, name: hit.name, type: hit.mime }
+  return { mail: { ...(f.mail.archive_id ? { archive: f.mail.archive_id } : { account: acc.account_id, path, uid: f.mail.uid }), i: hit.i, name: hit.name }, name: hit.name, type: hit.mime }
 }
 /** the files asked for, found and weighed: what the person is shown, and what the ticket keeps to fetch each again */
 export async function filesFor(sb, list) {
@@ -89,13 +90,13 @@ export async function filesFor(sb, list) {
       continue
     }
     const { acc, path, m, hit } = await ofMail(sb, box, f?.mail)
-    const bytes = await sb.mailFile(acc.account_id, path, f.mail.uid, hit.i)
+    const bytes = await sb.mailFile(acc.account_id, path, f.mail.archive_id || f.mail.uid, hit.i)
     if (!bytes.length || bytes.length > MOST) throw new Error(`${hit.name} ${bytes.length ? BIG : 'is empty.'}`)
     const ext = (/\.(\w+)$/.exec(hit.name) || [])[1]?.toLowerCase()
     const type = hit.mime && hit.mime !== 'application/octet-stream' ? hit.mime : TYPES[ext] || hit.mime || ''
     out.push({
       shown: { name: hit.name, size: kb(bytes.length), from: `the mail "${m.subject || ''}" of ${m.from?.name || m.from?.address || 'someone'}` },
-      keep: { id, name: String(hit.name).slice(0, 120), type, mail: [acc.account_id, path, f.mail.uid, hit.i], print: await print(bytes) },
+      keep: { id, name: String(hit.name).slice(0, 120), type, mail: [acc.account_id, path, f.mail.archive_id || f.mail.uid, hit.i], print: await print(bytes) },
     })
   }
   return out

@@ -6,7 +6,7 @@ const cfg = (username, more) => ({ imap_host: 'localhost', imap_port: 4993, imap
 const T = {
   roarmail_cloud: [{ user_id: U, account_id: 'a1', email: 'alex@test.example', cfg: cfg('alex') }, { user_id: U, account_id: 'dead', email: 'alex@test.example', cfg: cfg('alex', { smtp_port: 4999 }) }, { user_id: V, account_id: 'm1', email: 'maria@test.example', cfg: cfg('maria') }],
   roarmail_sync: [{ user_id: U, accounts: [{ id: 'a1', display_name: 'Alex Test' }] }],
-  roarmail_later: [], roar_suspended: [], roar_reminders: [], roar_messages: [], roar_rooms: [{ id: 'saved-room', direct_key: `saved:${U}` }],
+  roarmail_later: [], roarmail_archive: [{ id: 5, user_id: U, email: 'old@test.example', folder: 'INBOX', state: 'deleted', size: 9, pc_fileid: 77 }], roar_suspended: [], roar_reminders: [], roar_messages: [], roar_rooms: [{ id: 'saved-room', direct_key: `saved:${U}` }],
 }
 const cmp = { eq: (a, b) => String(a) === b, neq: (a, b) => String(a) !== b, lt: (a, b) => a < b, lte: (a, b) => a <= b, in: (a, b) => b.slice(1, -1).split(',').map((x) => x.replace(/"/g, '')).includes(String(a)) }
 const iso = (v) => (/^\d{4}-\d\d-\d\dT/.test(v) ? new Date(v).toISOString() : v)
@@ -20,6 +20,8 @@ http.createServer(async (q, s) => {
   if (u.pathname.endsWith('/rpc/roar_aal_ok')) return out(!!who)
   if (u.pathname.endsWith('/rpc/roar_cron_ok')) return out(body.s === 'tick')
   if (u.pathname.endsWith('/rpc/roarmail_cloud_secret')) return out(body.p_account === 'm1' ? 'pw2' : 'pw1')
+  if (u.pathname.endsWith('/rpc/roarmail_archive_key')) return out('vault-key')
+  if (u.pathname === '/vault') return q.headers['x-archive-key'] === 'vault-key' && u.searchParams.get('action') === 'get' && u.searchParams.get('fileid') === '77' ? s.end(fs.readFileSync(`${process.env.E2E_DIR}/kept.eml`)) : out({ error: 'no' }, 401)
   if (u.pathname.startsWith('/storage/')) {
     if (who !== U || !u.pathname.includes(`/roar-files/${U}/`)) return out({ message: 'not found' }, 404)
     return s.end(fs.readFileSync(`${process.env.E2E_DIR}/files/${u.pathname.split('/').pop()}`))
