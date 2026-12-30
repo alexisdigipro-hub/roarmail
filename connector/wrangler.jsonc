@@ -10,5 +10,7 @@
     "SUPABASE_URL": "https://bzmjhbnwhdwmncxkqkdl.supabase.co",
     "SUPABASE_KEY": "sb_publishable_7mQ3e0NH5lCmdoIKx2-FUA_EgCoXx9X"
   },
+  // RoarMe Pro's voice to text (roarme: cloudflare/roarme-ai.js); one Worker reaches another only through a binding
+  "services": [{ "binding": "WORDS", "service": "roarme-ai" }],
   "observability": { "enabled": true }
 }

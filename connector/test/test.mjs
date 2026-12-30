@@ -5,14 +5,20 @@ import assert from 'node:assert/strict'
 import { createHash, randomBytes } from 'node:crypto'
 import worker from '../src/index.js'
 
-const env = { CONNECTOR_KEY: 'test-key-123', SUPABASE_URL: 'https://sb.test', SUPABASE_KEY: 'pk' }
+const sched = [], polls = [], stored = [], made = [], projects = []
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000002800000016008060000', 'hex')
+let mailBytes = PNG, noStore = false
+const env = {
+  WORDS: { fetch: async (u, o) => { calls.push({ url: u, body: { bytes: o.body.byteLength }, auth: o.headers.Authorization }); return new Response(JSON.stringify({ text: 'Θα αργήσω δέκα λεπτά.' })) } },
+  CONNECTOR_KEY: 'test-key-123', SUPABASE_URL: 'https://sb.test', SUPABASE_KEY: 'pk' }
 const calls = []
 let mfa = false
 let locked = false, refuse = false, lose = false, waits = true
 const sentRows = []
 const A1 = `h.${Buffer.from(JSON.stringify({ sub: 'aaaaaaaa-0000-0000-0000-000000000001' })).toString('base64url')}.s`
 globalThis.fetch = async (u, o = {}) => {
-  const url = String(u), body = o.body ? JSON.parse(o.body) : {}
+  const url = String(u), body = typeof o.body === 'string' ? JSON.parse(o.body) : {}
+  const M = o.method || 'GET'
   calls.push({ url, body, auth: o.headers?.Authorization })
   const r = (x, s = 200) => new Response(JSON.stringify(x), { status: s, headers: { 'Content-Type': 'application/json' } })
   if (url.includes('grant_type=password')) return body.password === 'right' ? r({ access_token: A1, refresh_token: 'R1', expires_in: 3600, user: { email: body.email } }) : r({ msg: 'Invalid login' }, 400)
@@ -25,12 +31,30 @@ globalThis.fetch = async (u, o = {}) => {
     if (body.action === 'counts') return r({ counts: { 'a1|INBOX': { unseen: 3, messages: 10 } } })
     if (body.action === 'folders') return r({ folders: [{ path: 'INBOX', role: 'inbox' }, { path: 'Drafts', role: 'drafts' }, { path: 'Junk', role: 'spam' }] })
     if (body.action === 'list') return r({ items: [{ account: 'a1', path: 'INBOX', uid: 7, date: '2026-12-04', from: { name: 'Maria', address: 'm@x.gr' }, to: [], subject: 'Friday', seen: false, snippet: 'hi' }], totals: { 'a1|INBOX': 1 } })
-    if (body.action === 'get') return r({ uid: 7, subject: 'Friday', from: { name: 'Maria', address: 'm@x.gr' }, to: [{ address: 'alex@example.com' }], cc: [], replyTo: [], html: '<p>See you</p>', text: '', files: [], msgid: '<id7@x>' })
+    if (body.action === 'get') return r({ uid: 7, subject: 'Friday', from: { name: 'Maria', address: 'm@x.gr' }, to: [{ address: 'alex@example.com' }], cc: [], replyTo: [], html: '<p>See you</p>', text: '', files: body.uid === 8 ? [{ i: 0, name: 'Τιμολόγιο.png', mime: 'image/png', size: 28 }, { i: 1, name: 'terms.pdf', mime: 'application/octet-stream', size: 28 }] : [], msgid: '<id7@x>' })
     if (body.action === 'draft') return r({ ok: true, path: 'Drafts', ...(body.check ? { uid: 9, print: 'f'.repeat(64), new_people: ['m@x.gr'] } : {}) })
     if (body.action === 'sendDraft') return r({ ok: true, to: [{ address: 'm@x.gr' }], cc: [], bcc: [], subject: 'Re: Friday' })
+    if (body.action === 'file') return new Response(mailBytes, { headers: { 'X-File-Name': 'x' } })
     if (body.action === 'bulk') return r({ ok: true })
   }
-  if (url.endsWith('/rest/v1/rpc/roar_my_rooms')) return r([
+  if (url.includes('/storage/v1/object/')) {
+    if (url.includes('/authenticated/')) return new Response(new Uint8Array(50))
+    if (noStore) return r({ message: 'storage is away' }, 500)
+    const to = url.endsWith('/copy') ? body.destinationKey : url.split('/roar-files/')[1]
+    if (stored.includes(to)) return r({ statusCode: '409', message: 'The resource already exists' }, 400)
+    stored.push(to); return r({})
+  }
+  if (url.includes('/rest/v1/roar_scheduled')) {
+    if (M === 'POST') { sched.push(body); return r([body], 201) }
+    if (M === 'DELETE') return r(sched.splice(0, sched.length))
+    return r(sched.filter((x) => !url.includes('&id=eq.') || url.endsWith(x.id)))
+  }
+  if (url.includes('/rest/v1/roar_polls')) { if (M === 'POST') { polls.push(body); return r([body], 201) } return r(polls) }
+  if (url.endsWith('/rpc/roar_poll_state')) return r({ poll: { room_id: polls[0].room_id, question: polls[0].question, options: polls[0].options }, counts: { o1: 1 }, voters_total: 1, voters: { o1: ['bbbbbbbb-0000-0000-0000-000000000002'] } })
+  if (url.endsWith('/rpc/roar_create_group')) { const room_id = `33333333-3333-3333-3333-33333333333${made.length}`; made.push({ room_id, kind: 'group', title: body.group_title, role: 'admin', members: ['aaaaaaaa-0000-0000-0000-000000000001', ...body.people] }); return r(room_id) }
+  if (url.includes('/rest/v1/roar_pro_projects') && M === 'POST') { projects.push(body); return r([body], 201) }
+  if (url.includes('/rest/v1/roar_messages') && url.includes('&deleted_at=is.null') && url.includes('&id=eq.')) return r([{ id: 'v', user_id: 'bbbbbbbb-0000-0000-0000-000000000002', created_at: 'x', ...(url.includes('eq.4') ? { kind: 'voice', file: { path: 'a/v.m4a', dur: 4, type: 'audio/mp4' } } : { kind: 'image', file: { path: 'a/p.jpg', thumb: 'a/t.jpg', name: 'p.jpg', size: 9, type: 'image/jpeg', tw: 3, th: 2 } }) }])
+  if (url.endsWith('/rest/v1/rpc/roar_my_rooms')) return r([...made,
     { room_id: '11111111-1111-1111-1111-111111111111', kind: 'direct', title: null, members: ['aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002'], unread: 2, last_body: 'Friday?', last_user: 'bbbbbbbb-0000-0000-0000-000000000002', last_message_at: '2026-12-04T10:00:00Z' },
     { room_id: '22222222-2222-2222-2222-222222222222', kind: 'group', title: 'Night Drive', project: true, role: 'admin', members: ['aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002'], unread: 0, last_message_at: '2026-12-03T10:00:00Z' }])
   if (url.includes('/rest/v1/roar_people')) return r([{ id: 'bbbbbbbb-0000-0000-0000-000000000002', username: 'maria', display_name: 'Maria K' }])
@@ -234,7 +258,72 @@ const own = (await tool('chat_draft', { chat: 'Maria', text: 'Mine', in_box: tru
 assert.ok(!own.send_ticket && boxed() === boxes + 1)
 assert.deepEqual([(await tool('chat_draft_clear', { chat: 'Maria' })).structuredContent.cleared, (await tool('chat_draft_clear', { chat: 'Maria' })).structuredContent.cleared], [true, false])
 assert.equal(sentRows.length, 2)
+
+// files: of a mail and of a message, fetched again after the yes and the same as shown, in order, the words under the last
+const T1 = '44444444-4444-4444-4444-444444444444', P1 = '55555555-5555-5555-5555-555555555555'
+assert.match((await tool('chat_draft', { chat: 'Maria', files: [{ mail: { uid: 8 } }] })).content[0].text, /Τιμολόγιο.png, terms.pdf/)
+const fd = (await tool('chat_draft', { chat: 'Maria', text: 'Τα χαρτιά', files: [{ mail: { uid: 8, name: 'Τιμολόγιο.png' } }, { mail: { uid: 8, name: 'terms.pdf' } }, { message_id: P1 }] })).structuredContent
+assert.deepEqual(fd.files.map((f) => f.name), ['Τιμολόγιο.png', 'terms.pdf', 'p.jpg'])
+assert.equal(stored.length, 0, 'nothing goes up before the yes')
+const go = { send_ticket: fd.send_ticket, text: fd.text }
+mailBytes = Buffer.from('other')
+assert.match((await tool('chat_send', go)).content[0].text, /not the file that was shown/)
+mailBytes = PNG
+noStore = true
+assert.equal((await tool('chat_send', go)).isError, true)
+noStore = false
+assert.equal(sentRows.length, 2)
+assert.deepEqual((await tool('chat_send', go)).structuredContent.files, ['Τιμολόγιο.png', 'terms.pdf', 'p.jpg'])
+assert.match((await tool('chat_send', go)).structuredContent.note, /not sent again/)
+const fr = sentRows.slice(2)
+assert.deepEqual(fr.map((m) => [m.kind, m.body, m.file.type, m.file.tw, m.file.th]), [['image', '', 'image/png', 640, 352], ['file', '', 'application/pdf', 640, 352], ['image', 'Τα χαρτιά', 'image/jpeg', 3, 2]])
+assert.ok(fr.every((m) => stored.includes(m.file.path) && m.file.path.startsWith(`${m.room_id}/`)) && stored.includes(fr[2].file.thumb))
+
+// later: it waits with RoarMe, once, and can be taken away
+const inHour = new Date(Date.now() + 36e5).toISOString()
+for (const at of ['2020-01-01T09:00:00Z', '2030-01-01T09:00:00', 'tomorrow']) assert.equal((await tool('chat_draft', { chat: 'Maria', text: 'x', at })).isError, true, at)
+assert.equal((await tool('chat_draft', { chat: 'Maria', at: inHour, files: [{ message_id: P1 }] })).isError, true)
+const sd1 = (await tool('chat_draft', { chat: 'Maria', text: 'Καλημέρα', at: inHour, repeat: 'week' })).structuredContent
+assert.equal(sched.length, 0)
+for (const n of [1, 2]) assert.equal((await tool('chat_send', { send_ticket: sd1.send_ticket, text: sd1.text })).structuredContent.scheduled, true, n)
+assert.deepEqual([sched.length, sched[0].send_at, sched[0].repeat, sched[0].body, sentRows.length], [1, inHour, 'week', 'Καλημέρα', 5])
+assert.equal((await tool('chat_scheduled', {})).structuredContent.scheduled[0].chat, 'Maria K')
+assert.equal((await tool('chat_scheduled_cancel', { id: sched[0].id })).structuredContent.text, 'Καλημέρα')
+assert.equal((await tool('chat_scheduled_cancel', { id: T1 })).structuredContent.cancelled, false)
+
+// a poll, exactly as shown, and its votes
+const pd = (await tool('chat_draft', { chat: 'Night Drive', poll: { question: 'Ποια μέρα;', options: ['Δευτέρα', 'Τρίτη'], closes_at: inHour } })).structuredContent
+assert.equal((await tool('chat_send', { send_ticket: pd.send_ticket, poll: { ...pd.poll, options: ['Δευτέρα', 'Τετάρτη'] } })).isError, true)
+assert.equal((await tool('chat_send', { send_ticket: pd.send_ticket, poll: pd.poll })).structuredContent.sent, true)
+assert.equal((await tool('chat_send', { send_ticket: pd.send_ticket, poll: pd.poll })).structuredContent.sent, true)
+assert.deepEqual([sentRows.at(-1).body, sentRows.at(-1).file, sentRows.at(-1).channel, sentRows.length, polls.length, polls[0].options[1]], ['📊 Ποια μέρα;', { poll: true }, 'post', 6, 1, { id: 'o2', text: 'Τρίτη' }])
+const votes = (await tool('chat_poll', { message_id: sentRows.at(-1).id })).structuredContent
+assert.deepEqual([votes.options[0].who, votes.not_yet], [['Maria K'], ['Me']])
+
+// a voice message in writing
+assert.equal((await tool('chat_voice', { message_id: T1 })).structuredContent.text, 'Θα αργήσω δέκα λεπτά.')
+assert.match(calls.at(-1).url, /do=voice&secs=4/)
+assert.equal((await tool('chat_voice', { message_id: P1 })).isError, true)
+
+// a group: shown, then made once
+const g1 = (await tool('chat_group_create', { title: 'Γύρισμα', people: ['maria'] })).structuredContent
+assert.deepEqual([g1.made, g1.people, made.length], [false, ['Maria K (@maria)'], 0])
+assert.equal((await tool('chat_group_create', { title: 'Γύρισμα 2', people: ['maria'], ticket: g1.ticket })).isError, true)
+assert.equal((await tool('chat_group_create', { title: 'Γύρισμα', people: ['nobody here'] })).isError, true)
+for (const n of [1, 2]) assert.equal((await tool('chat_group_create', { title: 'Γύρισμα', people: ['@maria'], ticket: g1.ticket })).structuredContent.made, true, n)
+assert.equal(made.length, 1)
+
+// a project: alone at once; a group with others in it only after the yes
+const np = (await tool('project_create', { name: 'Papaki', artist_or_client: 'Papaki', shoot_day: '2027-01-15', tasks: [{ task: 'Άδεια', due: '2027-01-10', priority: 'high' }] })).structuredContent
+assert.deepEqual([np.made, np.stage, projects[0].status, projects[0].fields[0].v, projects[0].tasks[0].pri, made[1].members.length], [true, 'Pre-production', 'prep', 'Papaki', 'high', 1])
+const p1 = (await tool('project_create', { chat: 'Γύρισμα', tasks: [{ task: 'Άδεια' }] })).structuredContent
+assert.equal(p1.made, false)
+assert.equal((await tool('project_create', { chat: 'Γύρισμα', tasks: [{ task: 'Άλλη' }], ticket: p1.ticket })).isError, true)
+assert.equal((await tool('project_create', { chat: 'Γύρισμα', tasks: [{ task: 'Άδεια' }], ticket: p1.ticket })).structuredContent.made, true)
+assert.equal((await tool('project_create', { chat: 'Night Drive' })).isError, true)
+assert.equal(projects.length, 2)
 delete env.SEND_FOR
+assert.ok(!(await mcp('tools/list')).result.tools.some((t) => /chat_(send|scheduled|poll|voice|group)|project_create/.test(t.name)), 'all of it only for SEND_FOR')
 
 // refresh
 res = await tok({ grant_type: 'refresh_token', refresh_token: T.refresh_token, client_id })
