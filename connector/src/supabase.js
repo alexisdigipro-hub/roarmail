@@ -69,6 +69,12 @@ export function as(env, access) {
       if (!r.ok) await fail(r)
       return json(r)
     },
+    /** rows deleted; gives back what was there */
+    async remove(table, query) {
+      const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${table}?${query}`, { method: 'DELETE', headers: { ...head, Prefer: 'return=representation' } })
+      if (!r.ok) await fail(r)
+      return json(r)
+    },
     async rpc(name, args = {}) {
       const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${name}`, { method: 'POST', headers: head, body: JSON.stringify(args) })
       if (!r.ok) await fail(r)
