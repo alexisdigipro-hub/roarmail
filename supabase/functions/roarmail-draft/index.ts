@@ -2,7 +2,9 @@
 // them all"). Beside roarmail-cloud, which RoarMe's own mail runs on and which stays as it is: the same accounts, the same
 // Vault. A draft is kept in the account's own Drafts and is sent only if it still says what was shown, its files too.
 // Mail that waits is that same draft in Drafts: roarmail_later (supabase/roarmail-later.sql) holds only where it is, its
-// print and the time, nothing of what it says. `open` gives what a file of a mail or a chat says (open.ts). verify_jwt off: the function checks the sign-in, or pg_cron's secret, itself.
+// print and the time, nothing of what it says. `open` gives what a file of a mail or a chat says (open.ts).
+// `archived` reads a mail of the Mail Archive (roarmail_archive, kept in the owner's pCloud) and nothing here changes it:
+// Alex, 30 Dec 2026, "whenever I ask for a mail, look in the archive too". verify_jwt off: the function checks the sign-in, or pg_cron's secret, itself.
 // Deployed as one line, so that it is exactly what is here: import 'https://raw.githubusercontent.com/<repo>/<commit>/<this file>'
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
 import { ImapFlow } from 'npm:imapflow@2.5.8'
@@ -71,6 +73,28 @@ async function source(c: any, path: string, uid: number) {
   return m.source as Uint8Array
 }
 
+/** a mail kept in the Mail Archive, whole, for its owner alone; the hub's roarmail-vault reads it from pCloud */
+const VAULT = Deno.env.get('ARCHIVE_VAULT') || 'https://naibamqexcqnqhbbqafa.supabase.co/functions/v1/roarmail-vault'
+async function kept(user: string, id: number) {
+  const { data: row } = await sb.from('roarmail_archive').select('id, email, folder, vfolder, size, pc_fileid').eq('id', id || 0).eq('user_id', user).in('state', ['saved', 'deleted']).maybeSingle()
+  if (!row?.pc_fileid) throw no('This mail is not in the archive.')
+  if (Number(row.size) > 30e6) throw no('This mail is too big to open from here. The person can open it in the TML Hub, Mail Archive.')
+  const { data: key } = await sb.rpc('roarmail_archive_key')
+  const r = await fetch(`${VAULT}?action=get&fileid=${row.pc_fileid}`, { method: 'POST', headers: { 'x-archive-key': String(key || '') } })
+  if (!r.ok) { await r.body?.cancel(); throw no('The archive did not answer. Try again in a moment.') }
+  return { row, raw: new Uint8Array(await r.arrayBuffer()) }
+}
+const mailOf = async (user: string, m: any, acc?: Acc) => PostalMime.parse(m.archive ? (await kept(user, Number(m.archive))).raw
+  : await using(acc || await creds(user, str(m.account, 80)), (c) => source(c, str(m.path, 500), Number(m.uid))))
+async function archived(user: string, id: number) {
+  const { row, raw } = await kept(user, id)
+  const p: any = await PostalMime.parse(raw)
+  return {
+    account: row.email, folder: row.vfolder || row.folder, subject: p.subject || '', date: p.date || '', from: p.from, to: p.to || [], cc: p.cc || [], text: (p.text || '').trim() ? p.text : '', html: (p.text || '').trim() ? '' : String(p.html || '').slice(0, 2e6),
+    files: (p.attachments || []).map((a: any, i: number) => ({ i, name: a.filename || 'attachment', mime: a.mimeType || '', size: bytesOf(a).length, inline: a.disposition === 'inline' && !!a.contentId })),
+  }
+}
+
 const addr = (l: any) => (Array.isArray(l) ? l : []).slice(0, 100).map((a: any) => ({ name: str(a?.name, 200), address: str(a?.address, 320).trim() }))
   .filter((a: any) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a.address))
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -119,14 +143,18 @@ function partOf(p: any, ref: any) {
   if (!a || (ref.name && (a.filename || '') !== ref.name && a.filename)) throw no('A file is not in its mail any more.')
   return a
 }
-async function openOne(user: string, token: string, b: any) {
+async function bytesFor(user: string, token: string, b: any) {
   const f = b.file || {}
   let name = str(f.name, 200), type = str(f.type, 120), bytes: Uint8Array
   if (f.mail) {
-    const a = partOf(await PostalMime.parse(await using(await creds(user, str(f.mail.account, 80)), (c) => source(c, str(f.mail.path, 500), Number(f.mail.uid)))), f.mail)
+    const a = partOf(await mailOf(user, f.mail), f.mail)
     name = a.filename || name || 'attachment'; type = a.mimeType || type; bytes = bytesOf(a)
   } else bytes = await chatFile(token, str(f.chat, 600))
   if (bytes.length > 25e6) throw no('This file is too big to open from here.')
+  return { name, type, bytes }
+}
+async function openOne(user: string, token: string, b: any) {
+  const { name, type, bytes } = await bytesFor(user, token, b)
   const r = await openFile(name, type, bytes, Math.max(1, Math.floor(Number(b.start)) || 1))
   return { name, size: bytes.length, ...r, pictures: r.pictures?.map((p: any) => ({ type: p.type, data: encodeBase64(p.data) })) }
 }
@@ -143,11 +171,11 @@ async function saveDraft(user: string, token: string, b: any) {
   // each other mail is read once, whichever account it is in
   const seen = new Map<string, any>()
   const mailAt = async (m: any) => {
-    const k = JSON.stringify([str(m.account, 80), str(m.path, 500), Number(m.uid)])
-    if (!seen.has(k)) seen.set(k, await PostalMime.parse(await using(m.account === account ? acc : await creds(user, str(m.account, 80)), (c) => source(c, str(m.path, 500), Number(m.uid)))))
+    const k = JSON.stringify([Number(m.archive) || 0, str(m.account, 80), str(m.path, 500), Number(m.uid)])
+    if (!seen.has(k)) seen.set(k, await mailOf(user, m, m.account === account ? acc : undefined))
     return seen.get(k)
   }
-  if (b.forward?.uid) {
+  if (b.forward?.uid || b.forward?.archive) {
     const p = await mailAt(b.forward)
     const one = (a: any) => (a ? (a.name ? `${a.name} <${a.address}>` : a.address || '') : '')
     const head = [['From', one(p.from)], ['Date', p.date ? new Date(p.date).toUTCString() : ''], ['Subject', p.subject || ''], ['To', (p.to || []).map(one).join(', ')], ['Cc', (p.cc || []).map(one).join(', ')]].filter(([, v]) => v)
@@ -358,6 +386,11 @@ Deno.serve(async (req) => {
   try { b = await req.json() } catch { return reply({ error: 'Bad request' }, 400) }
   try {
     if (b.action === 'open') return reply(await openOne(user, token, b))
+    if (b.action === 'archived') return reply(await archived(user, Number(b.id)))
+    if (b.action === 'file') {
+      const { name, type, bytes } = await bytesFor(user, token, b)
+      return new Response(bytes as BodyInit, { headers: { 'Content-Type': /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) } })
+    }
     if (b.action === 'draft') return reply(await saveDraft(user, token, b))
     if (b.action === 'send') return reply(await sendDraft(user, b))
     if (b.action === 'later') return reply(await later(user, b))

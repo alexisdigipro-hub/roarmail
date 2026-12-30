@@ -41,6 +41,17 @@ assert.equal((await ask({ action: 'waiting' }, 'nobody')).error, 'Sign in first'
 assert.equal((await ask({}, '', { 'x-roar-cron': 'wrong' })).error, 'Not allowed')
 ok('open')
 
+// a mail of the archive: read, its file opened, fetched and passed on; its owner's alone
+fs.writeFileSync(`${D}/kept.eml`, raw)
+r = await ask({ action: 'archived', id: 5 }); assert.equal(r.subject, 'Τιμολόγιο'); assert.equal(r.text.trim(), 'Γεια'); assert.equal(r.account, 'old@test.example'); assert.equal(r.files.filter((f) => !f.inline).length, names.length)
+const w5 = r.files.find((f) => f.name === 'w.docx'), ref5 = { mail: { archive: 5, i: w5.i, name: 'w.docx' } }
+assert.match((await ask({ action: 'open', file: ref5 })).text, /Αμοιβή/)
+const bin = await fetch('http://localhost:8000', { method: 'POST', headers: { Authorization: 'Bearer alex' }, body: JSON.stringify({ action: 'file', file: ref5 }) })
+assert.equal(bin.headers.get('X-File-Name'), 'w.docx'); assert.ok(Buffer.from(await bin.arrayBuffer()).equals(F('w.docx')))
+for (const b of [{ action: 'archived', id: 5 }, { action: 'open', file: ref5 }, { action: 'draft', account: 'm1', to: [{ address: 'x@y.example' }], text: 'x', files: [ref5] }]) assert.match((await ask(b, 'maria')).error, /not in the archive/)
+r = await ask({ action: 'draft', account: 'a1', to: [{ address: 'maria@test.example' }], text: 'Παλιό', forward: { archive: 5 }, files: [ref5] }); assert.equal(r.subject, 'Fwd: Τιμολόγιο'); assert.equal(r.files.length, names.length + 1)
+await box(async (c) => { await c.mailboxOpen('Drafts'); await c.messageDelete('1:*') }); ok('archive')
+
 // a mail with files, of a mail and of a chat; nothing goes before the yes; sent once, as it was shown
 const to = [{ name: 'Maria', address: 'maria@test.example' }]
 const files = [{ mail: { ...at('w.docx'), name: 'w.docx' } }, { chat: `${U}/x.xlsx`, name: 'Έξοδα.xlsx', type: 'application/x' }]

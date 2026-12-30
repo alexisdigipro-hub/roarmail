@@ -40,6 +40,8 @@ globalThis.fetch = async (u, o = {}) => {
   if (url.endsWith('/functions/v1/roarmail-draft')) {
     if (body.action === 'draft') return r({ ok: true, path: 'Drafts', uid: 9, print: 'f'.repeat(64), subject: body.subject || 'Fwd: Friday', new_people: ['m@x.gr'], files: (body.files || []).map((f) => ({ name: f.name, size: 2500 })) })
     if (body.action === 'send') return r({ ok: true, to: [{ address: 'm@x.gr' }], cc: [], bcc: [], subject: 'Re: Friday', files: [] })
+    if (body.action === 'archived') return r({ account: 'old@x.gr', folder: 'INBOX', subject: 'Παλιό', from: { address: 'k@x.gr' }, to: [], cc: [], text: 'Τα λέμε', files: [{ i: 0, name: 'logo.png', size: 4, inline: true }, { i: 1, name: 'deal.pdf', mime: 'application/pdf', size: 28 }] })
+    if (body.action === 'file') return new Response(mailBytes, { headers: { 'X-File-Name': 'x' } })
     if (body.action === 'later') return r({ ok: true, at: body.at })
     if (body.action === 'waiting') return r({ waiting: [{ id: 'w1', subject: 'Later' }] })
     if (body.action === 'cancel') return r({ ok: true, cancelled: body.id === 'w1', was_for: 'x' })
@@ -57,6 +59,8 @@ globalThis.fetch = async (u, o = {}) => {
     if (M === 'DELETE') return r(sched.splice(0, sched.length))
     return r(sched.filter((x) => !url.includes('&id=eq.') || url.endsWith(x.id)))
   }
+  if (url.endsWith('/rpc/tml_fold')) return r({ 'Γύρισμα': 'girisma' }[body.t] || body.t.toLowerCase())
+  if (url.includes('/rest/v1/roarmail_archive')) return r([1, 2, 3].map((id) => ({ id, email: 'old@x.gr', folder: 'INBOX', subject: `Παλιό ${id}`, from_name: 'K', from_addr: 'k@x.gr', sent_at: '2019-05-01' })))
   if (url.includes('/rest/v1/roar_polls')) { if (M === 'POST') { polls.push(body); return r([body], 201) } return r(polls) }
   if (url.endsWith('/rpc/roar_poll_state')) return r({ poll: { room_id: polls[0].room_id, question: polls[0].question, options: polls[0].options }, counts: { o1: 1 }, voters_total: 1, voters: { o1: ['bbbbbbbb-0000-0000-0000-000000000002'] } })
   if (url.endsWith('/rpc/roar_create_group')) { const room_id = `33333333-3333-3333-3333-33333333333${made.length}`; made.push({ room_id, kind: 'group', title: body.group_title, role: 'admin', members: ['aaaaaaaa-0000-0000-0000-000000000001', ...body.people] }); return r(room_id) }
@@ -199,6 +203,15 @@ assert.equal((await T2('mail_scheduled')).structuredContent.scheduled[0].id, 'w1
 assert.equal((await T2('mail_scheduled_cancel', { id: 'w1' })).structuredContent.cancelled, true); assert.equal((await T2('mail_scheduled_cancel', { id: 'zz' })).isError, true)
 assert.match((await T2('file_open', { mail: f8 })).structuredContent.text, /500 €/)
 assert.match((await T2('file_open', { mail: { uid: 8 } })).content[0].text, /Say which file/)
+// the Mail Archive: every search looks in it too
+const wide = (await T2('mail_list', { text: 'Γύρισμα', limit: 2 })).structuredContent
+assert.equal(wide.mail.length, 1); assert.equal(wide.archive.mail.length, 2); assert.equal(wide.archive.more, true); assert.equal(wide.archive.mail[0].archive_id, 1)
+const asks = calls.filter((c) => c.url.includes('/roarmail_archive')); assert.match(asks.at(-1).url, /user_id=eq\.aaaaaaaa.*fold=ilike\.\*girisma\*|user_id=eq\.aaaaaaaa.*fold=ilike\.%2Agirisma%2A/)
+assert.equal((await T2('mail_list', {})).structuredContent.archive, undefined)
+await T2('mail_archive', { from: 'x&id=eq.9', after: '2019-01-01', before: '2019-12-31' }); assert.match(calls.at(-1).url, /sent_at=gte\.2019-01-01&sent_at=lt\.2020-01-01/); assert.ok(!/&id=eq/.test(calls.at(-1).url))
+assert.deepEqual((await T2('mail_archive_read', { archive_id: 1 })).structuredContent.files, ['deal.pdf (application/pdf, 0 KB)'])
+await T2('file_open', { mail: { archive_id: 1 } }); assert.deepEqual(calls.at(-1).body.file.mail, { archive: 1, i: 1, name: 'deal.pdf' })
+await T2('mail_draft', { body: 'x', to: ['m@x.gr'], forward_of: { archive_id: 1 } }); assert.deepEqual(calls.filter((c) => c.body.action === 'draft').pop().body.forward, { archive: 1 })
 const pic = await T2('file_open', { message_id: '55555555-5555-5555-5555-555555555555' })
 assert.deepEqual(pic.content[1], { type: 'image', data: 'AAAA', mimeType: 'image/png' }); assert.ok(!/AAAA/.test(pic.content[0].text))
 assert.match((await T2('file_open', { message_id: '45555555-5555-5555-5555-555555555555' })).content[0].text, /chat_voice/)

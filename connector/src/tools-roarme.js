@@ -257,7 +257,7 @@ export const ROARME_TOOLS = [
       files: {
         type: 'array', maxItems: 10, description: 'Files to send, in this order; the text goes under the last one. Each is a file of a mail (mail) or the file of a message in RoarMe (message_id, from chat_read or chats_search).',
         items: { type: 'object', properties: {
-          mail: { type: 'object', required: ['uid'], properties: { account: { type: 'string' }, folder: { type: 'string' }, uid: { type: 'integer' }, name: { type: 'string', description: 'The file\'s name in that mail (mail_read gives them). Not needed when it has one.' } } },
+          mail: { type: 'object', properties: { archive_id: { type: 'integer', description: 'A mail of the Mail Archive, in place of folder and uid.' }, account: { type: 'string' }, folder: { type: 'string' }, uid: { type: 'integer' }, name: { type: 'string', description: 'The file\'s name in that mail (mail_read gives them). Not needed when it has one.' } } },
           message_id: { type: 'string' },
         } },
       },
