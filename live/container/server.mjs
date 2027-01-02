@@ -196,9 +196,12 @@ async function getOne(c, path, uid, markSeen) {
   })
   if (markSeen && !m.flags?.has('\\Seen')) { try { await c.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }) } catch { /* read only box */ } }
   const ads = (l) => (l || []).map((a) => ({ name: a.name || '', address: a.address || '' }))
+  const head = (k) => String((p.headers || []).find((h) => h.key === k)?.value || '').slice(0, 4000)
   return {
     uid, path, subject: p.subject || '', date: p.date || '', from: p.from ? { name: p.from.name || '', address: p.from.address || '' } : null,
     to: ads(p.to), cc: ads(p.cc), replyTo: ads(p.replyTo), html, text: p.text || '', files, msgid: p.messageId || '',
+    // a draft goes on as it was; who the mail says it is from, checked by its server; how to leave a list (2 Jan 2027)
+    bcc: ads(p.bcc), inReplyTo: p.inReplyTo || '', references: p.references || '', auth: head('authentication-results'), unsub: head('list-unsubscribe'),
   }
 }
 async function fileOf(c, path, uid, i) {
