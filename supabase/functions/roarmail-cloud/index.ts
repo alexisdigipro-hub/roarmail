@@ -195,9 +195,12 @@ async function getOne(c: any, path: string, uid: number, markSeen: boolean) {
   })
   if (markSeen && !m.flags?.has('\\Seen')) { try { await c.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }) } catch { /* read only box */ } }
   const ads = (l: any[]) => (l || []).map((a: any) => ({ name: a.name || '', address: a.address || '' }))
+  const head = (k: string) => String((p.headers || []).find((h: any) => h.key === k)?.value || '').slice(0, 4000)
   return {
     uid, path, subject: p.subject || '', date: p.date || '', from: p.from ? { name: p.from.name || '', address: p.from.address || '' } : null,
     to: ads(p.to), cc: ads(p.cc), replyTo: ads(p.replyTo), html, text: p.text || '', files, msgid: p.messageId || '',
+    // a draft goes on as it was; who the mail says it is from, checked by its server; how to leave a list (2 Jan 2027)
+    bcc: ads(p.bcc), inReplyTo: p.inReplyTo || '', references: p.references || '', auth: head('authentication-results'), unsub: head('list-unsubscribe'),
   }
 }
 
@@ -216,12 +219,8 @@ const addr = (l: any) => (Array.isArray(l) ? l : []).slice(0, 100).map((a: any) 
   .filter((a: any) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a.address))
 const FOREIGN_SENT = /(^|\.)(gmail\.com|googlemail\.com|office365\.com|outlook\.com|hotmail\.com|live\.com)$/
 
-/** a new mail, a reply or a forward: sent through the account's own SMTP (465; Supabase closes 25 and 587), then kept in Sent */
-async function sendMail(user: string, b: any) {
-  const account = str(b.account, 80)
-  const { cfg, cred, email } = await creds(user, account)
-  const to = addr(b.to), cc = addr(b.cc), bcc = addr(b.bcc)
-  if (!to.length && !cc.length && !bcc.length) throw new Error('Add who it goes to.')
+/** the files a mail or a draft goes with: the ones picked, and a forwarded mail's (or an earlier draft's) own */
+async function filesOf(user: string, b: any) {
   const files = (Array.isArray(b.files) ? b.files : []).slice(0, 10)
   let total = 0
   const attachments = files.map((x: any) => {
@@ -243,6 +242,16 @@ async function sendMail(user: string, b: any) {
     } finally { await close(c) }
   }
   if (total > 18e6) throw new Error('The files are too big together (18 MB at most).')
+  return attachments
+}
+
+/** a new mail, a reply or a forward: sent through the account's own SMTP (465; Supabase closes 25 and 587), then kept in Sent */
+async function sendMail(user: string, b: any) {
+  const account = str(b.account, 80)
+  const { cfg, cred, email } = await creds(user, account)
+  const to = addr(b.to), cc = addr(b.cc), bcc = addr(b.bcc)
+  if (!to.length && !cc.length && !bcc.length) throw new Error('Add who it goes to.')
+  const attachments = await filesOf(user, b)
   const fromName = str(b.fromName, 200)
   const msg: any = {
     from: fromName ? { name: fromName, address: email } : email, to, cc, bcc, subject: str(b.subject, 900),
@@ -309,9 +318,10 @@ async function saveDraft(user: string, b: any) {
   const wanted = [b.to, b.cc, b.bcc].reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0)
   if (b.check && to.length + cc.length + bcc.length !== wanted) throw new Error('One of these is not a mail address.')
   const fromName = str(b.fromName, 200) || await nameOf(user, account).catch(() => '')
+  const attachments = b.files?.length || b.forwardOf ? await filesOf(user, b) : undefined
   const msg: any = {
     from: fromName ? { name: fromName, address: email } : email, to, cc, bcc, subject: str(b.subject, 900),
-    text: String(b.text || '').slice(0, 500000), html: b.html ? String(b.html).slice(0, 2e6) : undefined,
+    text: String(b.text || '').slice(0, 500000), html: b.html ? String(b.html).slice(0, 2e6) : undefined, attachments,
     inReplyTo: str(b.inReplyTo, 900) || undefined, references: str(b.references, 4000) || undefined,
   }
   const mime = new MailComposer(msg).compile()

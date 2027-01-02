@@ -65,6 +65,10 @@ which checks it against the IMAP server and keeps it in Supabase Vault (`supabas
 read only by its owner and never with the secret). RoarMe's ROARMAIL folder then reads that account's mail over IMAP
 through the function, on any device. Mail is not stored in the cloud. Remove from RoarMe deletes the secret.
 
+Since 2 Jan 2027 an opened mail there also carries `bcc`, `inReplyTo`, `references`, `auth` (Authentication-Results) and `unsub`
+(List-Unsubscribe), from `roarmail-cloud` and from RoarMail Live alike, and a draft saved from the phone keeps its files: the
+phone goes on with drafts, warns of dangerous mail and offers Unsubscribe with them.
+
 ## The old mail (8 Dec 2026)
 
 The old mail RoarMail Archive took off the servers (everything before 2026) lives in Alex's pCloud, one checked .eml
