@@ -26,7 +26,9 @@ jobs:
         run: npx wrangler deploy 2>&1 | tee deploy.log
       - name: The sealing key, once
         run: |
-          if npx wrangler secret list 2>/dev/null | grep -q CONNECTOR_KEY; then
+          # no answer is not "no key": stop here, never make a new one by mistake
+          SECRETS=$(npx wrangler secret list) || { echo "::error::Could not read the secrets; the key is left alone"; exit 1; }
+          if grep -q CONNECTOR_KEY <<< "$SECRETS"; then
             echo "CONNECTOR_KEY is there"
           else
             KEY=$(openssl rand -base64 48 | tr -d '\n')

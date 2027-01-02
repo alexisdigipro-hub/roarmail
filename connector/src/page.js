@@ -7,7 +7,7 @@ export function page({ to, keep, error, email, mfa }) {
   const fields = mfa
     ? `<input type="hidden" name="mfa" value="${esc(mfa)}">
        <p class="lead">Two-step sign in: the 6 digits from your authenticator app.</p>
-       <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" required autofocus>`
+       <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" pattern="\\s*[0-9]{3}\\s?[0-9]{3}\\s*" title="The 6 digits" placeholder="6-digit code" required autofocus>`
     : `<input name="email" type="email" autocomplete="username" placeholder="Email" value="${esc(email)}" required autofocus>
        <input name="password" type="password" autocomplete="current-password" placeholder="Password" required>`
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

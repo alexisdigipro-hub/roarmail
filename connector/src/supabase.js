@@ -1,6 +1,9 @@
 // RoarMe's Supabase, reached as the signed-in person: every read and write goes through the same row rules (RLS) and
 // the same Edge Functions as the apps, so the connector sees exactly what that person sees in them, nothing more.
 
+// the only answers that mean a sign-in is really over (Supabase Auth's error codes); anything else may pass
+const OVER = new Set(['refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired', 'user_banned', 'user_not_found'])
+
 const json = async (r) => { try { return await r.json() } catch { return {} } }
 
 export function auth(env) {
@@ -20,8 +23,12 @@ export function auth(env) {
       } catch (e) { console.log('refresh: network', String(e)); return { retry: true } }
       const j = await json(r)
       if (r.status >= 500 || r.status === 429) { console.log('refresh: upstream busy', r.status); return { retry: true } }
-      if (!r.ok || !j.access_token) { console.log('refresh: session ended upstream', r.status, j.error_code || j.error || ''); return null }
-      return j
+      if (r.ok && j.access_token) return j
+      const why = j.error_code || j.error || ''
+      if (OVER.has(why) || why === 'invalid_grant') { console.log('refresh: session ended upstream', r.status, why); return null }
+      // not a word about this sign-in: the connection is kept and asked again, never ended by a guess
+      console.log('refresh: odd answer', r.status, why)
+      return { retry: true }
     },
     /** the verified two-step factors of a signed-in person (TOTP) */
     async factors(access) {
