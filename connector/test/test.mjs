@@ -13,6 +13,7 @@ const env = {
   CONNECTOR_KEY: 'test-key-123', SUPABASE_URL: 'https://sb.test', SUPABASE_KEY: 'pk' }
 const calls = []
 let mfa = false
+const refreshSays = [] // what the next refreshes answer, before they go well again
 let locked = false, refuse = false, lose = false, waits = true
 const sentRows = []
 const A1 = `h.${Buffer.from(JSON.stringify({ sub: 'aaaaaaaa-0000-0000-0000-000000000001' })).toString('base64url')}.s`
@@ -22,7 +23,7 @@ globalThis.fetch = async (u, o = {}) => {
   calls.push({ url, body, auth: o.headers?.Authorization })
   const r = (x, s = 200) => new Response(JSON.stringify(x), { status: s, headers: { 'Content-Type': 'application/json' } })
   if (url.includes('grant_type=password')) return body.password === 'right' ? r({ access_token: A1, refresh_token: 'R1', expires_in: 3600, user: { email: body.email } }) : r({ msg: 'Invalid login' }, 400)
-  if (url.includes('grant_type=refresh_token')) return body.refresh_token === 'R1' || body.refresh_token === 'R2' ? r({ access_token: 'A2', refresh_token: 'R2', expires_in: 3600 }) : r({}, 400)
+  if (url.includes('grant_type=refresh_token')) return body.refresh_token === 'R1' || body.refresh_token === 'R2' ? (refreshSays.length ? r(...refreshSays.shift()) : r({ access_token: 'A2', refresh_token: 'R2', expires_in: 3600 })) : r({}, 400)
   if (url.endsWith('/auth/v1/user')) return r({ factors: mfa ? [{ id: 'F1', status: 'verified', factor_type: 'totp' }] : [] })
   if (url.endsWith('/challenge')) return r({ id: 'C1' })
   if (url.endsWith('/verify')) return body.code === '123456' ? r({ access_token: 'A3', refresh_token: 'R3', expires_in: 3600 }) : r({}, 400)
@@ -377,6 +378,17 @@ res = await tok({ grant_type: 'refresh_token', refresh_token: T.refresh_token, c
 assert.equal(res.status, 200)
 assert.ok((await res.json()).access_token)
 assert.equal((await tok({ grant_type: 'refresh_token', refresh_token: T.access_token })).status, 400, 'an access token is not a refresh token')
+// busy, or an answer that says nothing of the sign-in: asked again, and never "sign in again"
+const again = () => tok({ grant_type: 'refresh_token', refresh_token: T.refresh_token, client_id })
+refreshSays.push([{}, 503], [{ message: 'no api key' }, 401])
+assert.equal((await again()).status, 200, 'it holds through a bad moment')
+refreshSays.push([{}, 500], [{}, 500], [{}, 500], [{}, 500])
+res = await again()
+assert.deepEqual([res.status, (await res.json()).error], [503, 'temporarily_unavailable'])
+// really over (signed out elsewhere): at once, the way Claude knows to ask for a sign-in
+refreshSays.push([{ error_code: 'refresh_token_not_found' }, 400])
+res = await again()
+assert.deepEqual([res.status, (await res.json()).error], [400, 'invalid_grant'])
 
 // two steps
 mfa = true
@@ -385,7 +397,10 @@ const page2 = await res.text()
 assert.match(page2, /6-digit code/)
 const half = page2.match(/name="mfa" value="([^"]+)"/)[1]
 assert.match(await (await call('/authorize', form({ ...q, mfa: half, code: '000000' }))).text(), /not right/)
-res = await call('/authorize', form({ ...q, mfa: half, code: '123456' }))
+const verifies = () => calls.filter((c) => c.url.endsWith('/verify')).length, had = verifies()
+for (const code of ['', 'alexis', '123 45']) assert.match(await (await call('/authorize', form({ ...q, mfa: half, code }))).text(), /Type the 6 digits/)
+assert.equal(verifies(), had, 'what is no code is not tried')
+res = await call('/authorize', form({ ...q, mfa: half, code: '123 456' }))
 assert.equal(res.status, 302)
 
 console.log('connector: all good')

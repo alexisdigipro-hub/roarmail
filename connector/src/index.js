@@ -17,7 +17,7 @@ import { page } from './page.js'
 import { ICON_SVG, ICON_180, ICON_64 } from './icon.js'
 
 const NAME = 'Roar'
-const VERSION = '1.10.0'
+const VERSION = '1.10.1'
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const CODE_TTL = 300 // seconds
 const REFRESH_TTL = 60 * 60 * 24 * 60 // a connection lasts 60 days of not being used
@@ -101,7 +101,10 @@ export default {
           // the second step: the sealed first-step session comes back with the 6 digits
           const half = await unseal(key, 'half', p.mfa)
           if (!half || half.x < now()) throw new Error('That took too long. Sign in again.')
-          session = await A.verify(half.a, half.f, String(p.code || '').replace(/\D/g, ''))
+          // a password manager may have put something else in the field: say so, and ask nothing of RoarMe
+          const digits = String(p.code || '').replace(/\D/g, '')
+          if (digits.length !== 6) throw new Error('Type the 6 digits from your authenticator app.')
+          session = await A.verify(half.a, half.f, digits)
         } else {
           session = await A.password(String(p.email || '').trim(), String(p.password || ''))
           const f = await A.factors(session.access_token)
@@ -135,7 +138,11 @@ export default {
         const r = await unseal(key, 'refresh', p.refresh_token)
         if (!r || r.x < now()) return oauthErr('invalid_grant', 'Sign in again.')
         let s = await auth(env).refresh(r.r)
-        if (s && s.retry) { await new Promise((z) => setTimeout(z, 800)); s = await auth(env).refresh(r.r) }
+        for (const wait of [500, 1500, 3000]) {
+          if (!s?.retry) break
+          await new Promise((z) => setTimeout(z, wait))
+          s = await auth(env).refresh(r.r)
+        }
         if (s && s.retry) return oauthErr('temporarily_unavailable', 'RoarMe is busy. Try again in a moment.', 503)
         if (!s) return oauthErr('invalid_grant', 'Sign in again.')
         return j(await tokens(key, { a: s.access_token, r: s.refresh_token, e: now() + Number(s.expires_in || 3600), c: r.c, who: r.who }))
